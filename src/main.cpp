@@ -1,0 +1,886 @@
+#include "../maze/maze.hpp"
+#include "raylib.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+
+namespace {
+
+constexpr int MAZE_ROWS = 21;
+constexpr int MAZE_COLS = 31;
+constexpr int CHEST_COUNT = 5;
+constexpr float TILE_SIZE = 64.0f;
+
+constexpr int SHEET_COLS = 4;
+constexpr int SHEET_ROWS = 3;
+
+enum class Facing {
+    DOWN = 0,
+    UP = 1,
+    RIGHT = 2,
+    LEFT = 3
+};
+
+struct Player {
+    Vector2 pos{0.0f, 0.0f};
+    float speed = 220.0f;
+    // Collision half-extents inside a 64x64 tile (38x38 box -> 26px smooth corridor clearance,
+    // aligned closely with the rendered character silhouette so sprites never clip into walls).
+    float halfW = 19.0f;
+    float halfH = 19.0f;
+
+    Facing facing = Facing::DOWN;
+    bool moving = false;
+    int animFrame = 0;
+    float animTimer = 0.0f;
+    float wallBumpCooldown = 0.0f;
+};
+
+struct GameTextures {
+    Texture2D wall{};
+    Texture2D floor{};
+    Texture2D chest{};
+    Texture2D exit{};
+    Texture2D playerSheet{};
+    Texture2D lanternOverlay{};
+};
+
+struct GameAudio {
+    std::array<Sound, 3> footsteps{};
+    Sound wallBump{};
+    Sound chestOpen{};
+    Sound exitEscape{};
+    Music ambience{};
+    bool muted = false;
+};
+
+std::string resolveAssetPath(const std::string& relativePath) {
+    if (FileExists(relativePath.c_str())) {
+        return relativePath;
+    }
+    std::string parentPath = "../" + relativePath;
+    if (FileExists(parentPath.c_str())) {
+        return parentPath;
+    }
+    return relativePath;
+}
+
+Texture2D loadSprite(const std::string& path) {
+    std::string resolved = resolveAssetPath(path);
+    Texture2D tex = LoadTexture(resolved.c_str());
+    SetTextureFilter(tex, TEXTURE_FILTER_POINT);
+    return tex;
+}
+
+Sound loadSfx(const std::string& path) {
+    std::string resolved = resolveAssetPath(path);
+    return LoadSound(resolved.c_str());
+}
+
+// Builds a smooth radial vignette texture in memory for the horror lantern effect.
+Texture2D createLanternOverlay(int size) {
+    Image img = GenImageColor(size, size, BLANK);
+    float center = size * 0.5f;
+    float maxRadius = center;
+
+    for (int y = 0; y < size; ++y) {
+        for (int x = 0; x < size; ++x) {
+            float dx = (x + 0.5f - center) / maxRadius;
+            float dy = (y + 0.5f - center) / maxRadius;
+            float dist = std::sqrt(dx * dx + dy * dy);
+
+            float t = std::clamp((dist - 0.24f) / 0.72f, 0.0f, 1.0f);
+            float smooth = t * t * (3.0f - 2.0f * t);
+            unsigned char alpha = static_cast<unsigned char>(smooth * 224.0f);
+            ImageDrawPixel(&img, x, y, Color{5, 4, 10, alpha});
+        }
+    }
+
+    Texture2D tex = LoadTextureFromImage(img);
+    SetTextureFilter(tex, TEXTURE_FILTER_BILINEAR);
+    UnloadImage(img);
+    return tex;
+}
+
+Vector2 cellCenter(GridPos cell) {
+    return {
+        (cell.col + 0.5f) * TILE_SIZE,
+        (cell.row + 0.5f) * TILE_SIZE
+    };
+}
+
+// Moves the player with exact tile-edge AABB collision resolution and gentle corner sliding
+// so the sprite stays flush against walls without clipping or snagging on corridor corners.
+bool moveAndCollide(const Maze& maze, Player& player, Vector2 moveDir, float dt) {
+    constexpr float EPS = 0.01f;
+    constexpr float CORNER_ASSIST_SPEED = 140.0f;
+    constexpr float CORNER_MAX_OVERLAP = 18.0f;
+
+    bool hitWall = false;
+
+    // --- Horizontal axis ---
+    float dx = moveDir.x * player.speed * dt;
+    if (dx != 0.0f) {
+        float nextX = player.pos.x + dx;
+        int minRow = static_cast<int>(std::floor((player.pos.y - player.halfH + EPS) / TILE_SIZE));
+        int maxRow = static_cast<int>(std::floor((player.pos.y + player.halfH - EPS) / TILE_SIZE));
+
+        if (dx > 0.0f) {
+            int col = static_cast<int>(std::floor((nextX + player.halfW) / TILE_SIZE));
+            bool blocked = false;
+            for (int r = minRow; r <= maxRow; ++r) {
+                if (!maze.isWalkable(r, col)) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) {
+                nextX = col * TILE_SIZE - player.halfW - EPS;
+                hitWall = true;
+
+                // Corner slide assist when pressing purely right toward an open corridor.
+                if (moveDir.y == 0.0f && minRow != maxRow) {
+                    bool topBlocked = !maze.isWalkable(minRow, col);
+                    bool botBlocked = !maze.isWalkable(maxRow, col);
+                    if (topBlocked && !botBlocked) {
+                        float overlap = (minRow + 1) * TILE_SIZE - (player.pos.y - player.halfH);
+                        if (overlap > 0.0f && overlap <= CORNER_MAX_OVERLAP) {
+                            player.pos.y += std::min(overlap, CORNER_ASSIST_SPEED * dt);
+                        }
+                    } else if (botBlocked && !topBlocked) {
+                        float overlap = (player.pos.y + player.halfH) - maxRow * TILE_SIZE;
+                        if (overlap > 0.0f && overlap <= CORNER_MAX_OVERLAP) {
+                            player.pos.y -= std::min(overlap, CORNER_ASSIST_SPEED * dt);
+                        }
+                    }
+                }
+            }
+        } else {
+            int col = static_cast<int>(std::floor((nextX - player.halfW) / TILE_SIZE));
+            bool blocked = false;
+            for (int r = minRow; r <= maxRow; ++r) {
+                if (!maze.isWalkable(r, col)) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) {
+                nextX = (col + 1) * TILE_SIZE + player.halfW + EPS;
+                hitWall = true;
+
+                if (moveDir.y == 0.0f && minRow != maxRow) {
+                    bool topBlocked = !maze.isWalkable(minRow, col);
+                    bool botBlocked = !maze.isWalkable(maxRow, col);
+                    if (topBlocked && !botBlocked) {
+                        float overlap = (minRow + 1) * TILE_SIZE - (player.pos.y - player.halfH);
+                        if (overlap > 0.0f && overlap <= CORNER_MAX_OVERLAP) {
+                            player.pos.y += std::min(overlap, CORNER_ASSIST_SPEED * dt);
+                        }
+                    } else if (botBlocked && !topBlocked) {
+                        float overlap = (player.pos.y + player.halfH) - maxRow * TILE_SIZE;
+                        if (overlap > 0.0f && overlap <= CORNER_MAX_OVERLAP) {
+                            player.pos.y -= std::min(overlap, CORNER_ASSIST_SPEED * dt);
+                        }
+                    }
+                }
+            }
+        }
+        player.pos.x = nextX;
+    }
+
+    // --- Vertical axis ---
+    float dy = moveDir.y * player.speed * dt;
+    if (dy != 0.0f) {
+        float nextY = player.pos.y + dy;
+        int minCol = static_cast<int>(std::floor((player.pos.x - player.halfW + EPS) / TILE_SIZE));
+        int maxCol = static_cast<int>(std::floor((player.pos.x + player.halfW - EPS) / TILE_SIZE));
+
+        if (dy > 0.0f) {
+            int row = static_cast<int>(std::floor((nextY + player.halfH) / TILE_SIZE));
+            bool blocked = false;
+            for (int c = minCol; c <= maxCol; ++c) {
+                if (!maze.isWalkable(row, c)) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) {
+                nextY = row * TILE_SIZE - player.halfH - EPS;
+                hitWall = true;
+
+                if (moveDir.x == 0.0f && minCol != maxCol) {
+                    bool leftBlocked = !maze.isWalkable(row, minCol);
+                    bool rightBlocked = !maze.isWalkable(row, maxCol);
+                    if (leftBlocked && !rightBlocked) {
+                        float overlap = (minCol + 1) * TILE_SIZE - (player.pos.x - player.halfW);
+                        if (overlap > 0.0f && overlap <= CORNER_MAX_OVERLAP) {
+                            player.pos.x += std::min(overlap, CORNER_ASSIST_SPEED * dt);
+                        }
+                    } else if (rightBlocked && !leftBlocked) {
+                        float overlap = (player.pos.x + player.halfW) - maxCol * TILE_SIZE;
+                        if (overlap > 0.0f && overlap <= CORNER_MAX_OVERLAP) {
+                            player.pos.x -= std::min(overlap, CORNER_ASSIST_SPEED * dt);
+                        }
+                    }
+                }
+            }
+        } else {
+            int row = static_cast<int>(std::floor((nextY - player.halfH) / TILE_SIZE));
+            bool blocked = false;
+            for (int c = minCol; c <= maxCol; ++c) {
+                if (!maze.isWalkable(row, c)) {
+                    blocked = true;
+                    break;
+                }
+            }
+            if (blocked) {
+                nextY = (row + 1) * TILE_SIZE + player.halfH + EPS;
+                hitWall = true;
+
+                if (moveDir.x == 0.0f && minCol != maxCol) {
+                    bool leftBlocked = !maze.isWalkable(row, minCol);
+                    bool rightBlocked = !maze.isWalkable(row, maxCol);
+                    if (leftBlocked && !rightBlocked) {
+                        float overlap = (minCol + 1) * TILE_SIZE - (player.pos.x - player.halfW);
+                        if (overlap > 0.0f && overlap <= CORNER_MAX_OVERLAP) {
+                            player.pos.x += std::min(overlap, CORNER_ASSIST_SPEED * dt);
+                        }
+                    } else if (rightBlocked && !leftBlocked) {
+                        float overlap = (player.pos.x + player.halfW) - maxCol * TILE_SIZE;
+                        if (overlap > 0.0f && overlap <= CORNER_MAX_OVERLAP) {
+                            player.pos.x -= std::min(overlap, CORNER_ASSIST_SPEED * dt);
+                        }
+                    }
+                }
+            }
+        }
+        player.pos.y = nextY;
+    }
+
+    return hitWall;
+}
+
+void drawTile(const Texture2D& tex, int row, int col, Color tint = WHITE, float scale = 1.0f) {
+    float drawSize = TILE_SIZE * scale;
+    float pad = (TILE_SIZE - drawSize) * 0.5f;
+    Rectangle src{0.0f, 0.0f, static_cast<float>(tex.width), static_cast<float>(tex.height)};
+    Rectangle dst{
+        col * TILE_SIZE + pad,
+        row * TILE_SIZE + pad,
+        drawSize,
+        drawSize
+    };
+    DrawTexturePro(tex, src, dst, {0.0f, 0.0f}, 0.0f, tint);
+}
+
+void playFootstep(GameAudio& audio, int& stepCounter) {
+    int idx = stepCounter % static_cast<int>(audio.footsteps.size());
+    ++stepCounter;
+    float pitch = 0.92f + static_cast<float>(GetRandomValue(0, 16)) * 0.01f;
+    SetSoundPitch(audio.footsteps[idx], pitch);
+    PlaySound(audio.footsteps[idx]);
+}
+
+} // namespace
+
+int main() {
+    // Resizable window maximized after InitWindow so macOS Retina viewport, projection matrix,
+    // and GetRenderWidth/Height all match 1:1 across 100% of the screen.
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
+    InitWindow(1280, 720, "Rythm Hell");
+    SetWindowMinSize(640, 480);
+    MaximizeWindow();
+    SetTargetFPS(60);
+
+    // Initialize raylib audio engine and load sound effects + looping horror ambience.
+    InitAudioDevice();
+    GameAudio audio;
+    audio.footsteps[0] = loadSfx("assets/sfx/footstep_1.wav");
+    audio.footsteps[1] = loadSfx("assets/sfx/footstep_2.wav");
+    audio.footsteps[2] = loadSfx("assets/sfx/footstep_3.wav");
+    for (auto& s : audio.footsteps) SetSoundVolume(s, 0.55f);
+
+    audio.wallBump = loadSfx("assets/sfx/wall_bump.wav");
+    SetSoundVolume(audio.wallBump, 0.55f);
+
+    audio.chestOpen = loadSfx("assets/sfx/chest_open.wav");
+    SetSoundVolume(audio.chestOpen, 0.75f);
+
+    audio.exitEscape = loadSfx("assets/sfx/exit_escape.wav");
+    SetSoundVolume(audio.exitEscape, 0.85f);
+
+    audio.ambience = LoadMusicStream(resolveAssetPath("assets/sfx/ambience.wav").c_str());
+    audio.ambience.looping = true;
+    SetMusicVolume(audio.ambience, 0.38f);
+    PlayMusicStream(audio.ambience);
+
+    // Load sprites AFTER InitWindow (requires active OpenGL context).
+    GameTextures textures;
+    textures.wall = loadSprite("maze/assets/wall.png");
+    textures.floor = loadSprite("maze/assets/floor.png");
+    textures.chest = loadSprite("maze/assets/chest.png");
+    textures.exit = loadSprite("maze/assets/exit.png");
+    textures.playerSheet = loadSprite("assets/player_sheet.png");
+    textures.lanternOverlay = createLanternOverlay(512);
+
+    Maze maze(MAZE_ROWS, MAZE_COLS);
+    Player player;
+    Camera2D camera{};
+    int chestsCollected = 0;
+    int stepCounter = 0;
+    bool escaped = false;
+    bool lanternEnabled = true;
+    bool debugMode = false;
+    bool draggingSpeedSlider = false;
+    bool snapCamera = true;
+    float userZoom = 1.0f;
+
+    auto resetStage = [&]() {
+        maze.generate(CHEST_COUNT);
+        player.pos = cellCenter(maze.getStart());
+        player.facing = Facing::DOWN;
+        player.moving = false;
+        player.animFrame = 0;
+        player.animTimer = 0.0f;
+        player.wallBumpCooldown = 0.0f;
+        chestsCollected = 0;
+        escaped = false;
+        snapCamera = true;
+
+        camera.target = player.pos;
+        camera.rotation = 0.0f;
+    };
+
+    resetStage();
+
+    while (!WindowShouldClose()) {
+        float dt = std::min(GetFrameTime(), 0.05f);
+        UpdateMusicStream(audio.ambience);
+
+        int viewW = GetRenderWidth();
+        int viewH = GetRenderHeight();
+        float uiScale = std::max(1.0f, static_cast<float>(viewH) / 900.0f);
+
+        Vector2 mousePos = GetMousePosition();
+        if (GetScreenWidth() > 0 && GetScreenHeight() > 0) {
+            mousePos.x *= static_cast<float>(viewW) / static_cast<float>(GetScreenWidth());
+            mousePos.y *= static_cast<float>(viewH) / static_cast<float>(GetScreenHeight());
+        }
+
+        // Toggles and controls.
+        bool ctrlDown = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+        if (ctrlDown && IsKeyPressed(KEY_D)) {
+            debugMode = !debugMode;
+            draggingSpeedSlider = false;
+            snapCamera = true;
+        }
+        if (IsKeyPressed(KEY_L)) {
+            lanternEnabled = !lanternEnabled;
+        }
+        if (IsKeyPressed(KEY_M)) {
+            audio.muted = !audio.muted;
+            SetMasterVolume(audio.muted ? 0.0f : 1.0f);
+        }
+        if (IsKeyPressed(KEY_F11)) {
+            ToggleBorderlessWindowed();
+        }
+        if (IsKeyPressed(KEY_R) || (escaped && IsKeyPressed(KEY_ENTER))) {
+            resetStage();
+        }
+
+        float wheel = GetMouseWheelMove();
+        if (!debugMode && wheel != 0.0f) {
+            userZoom = std::clamp(userZoom + wheel * 0.12f, 0.55f, 2.2f);
+        }
+
+        if (player.wallBumpCooldown > 0.0f) {
+            player.wallBumpCooldown = std::max(0.0f, player.wallBumpCooldown - dt);
+        }
+
+        // Arrow-key movement, directional walk cycle animation, and collision.
+        if (!escaped) {
+            Vector2 moveDir{0.0f, 0.0f};
+            if (IsKeyDown(KEY_RIGHT)) moveDir.x += 1.0f;
+            if (IsKeyDown(KEY_LEFT))  moveDir.x -= 1.0f;
+            if (IsKeyDown(KEY_DOWN))  moveDir.y += 1.0f;
+            if (IsKeyDown(KEY_UP))    moveDir.y -= 1.0f;
+
+            float len = std::sqrt(moveDir.x * moveDir.x + moveDir.y * moveDir.y);
+            bool wantsToMove = (len > 0.0f);
+
+            if (wantsToMove) {
+                // Update facing direction based on input.
+                if (std::abs(moveDir.x) >= std::abs(moveDir.y)) {
+                    player.facing = (moveDir.x > 0.0f) ? Facing::RIGHT : Facing::LEFT;
+                } else {
+                    player.facing = (moveDir.y > 0.0f) ? Facing::DOWN : Facing::UP;
+                }
+
+                moveDir.x /= len;
+                moveDir.y /= len;
+
+                Vector2 prevPos = player.pos;
+                bool hitWall = moveAndCollide(maze, player, moveDir, dt);
+
+                float movedDist = std::hypot(player.pos.x - prevPos.x, player.pos.y - prevPos.y);
+                player.moving = (movedDist > 0.05f);
+
+                if (hitWall && !player.moving && player.wallBumpCooldown <= 0.0f) {
+                    SetSoundPitch(audio.wallBump, 0.90f + static_cast<float>(GetRandomValue(0, 20)) * 0.01f);
+                    PlaySound(audio.wallBump);
+                    player.wallBumpCooldown = 0.42f;
+                }
+            } else {
+                player.moving = false;
+            }
+
+            // Advance 4-frame walk cycle and sync footsteps to stride frames (1 and 3).
+            if (player.moving) {
+                constexpr float FRAME_DURATION = 0.115f;
+                player.animTimer += dt;
+                if (player.animTimer >= FRAME_DURATION) {
+                    player.animTimer -= FRAME_DURATION;
+                    player.animFrame = (player.animFrame + 1) % SHEET_COLS;
+                    if (player.animFrame == 1 || player.animFrame == 3) {
+                        playFootstep(audio, stepCounter);
+                    }
+                }
+            } else {
+                player.animFrame = 0;
+                player.animTimer = 0.0f;
+            }
+
+            // Tile interactions (check tiles overlapped by the player's hitbox).
+            int minCol = static_cast<int>(std::floor((player.pos.x - player.halfW * 0.7f) / TILE_SIZE));
+            int maxCol = static_cast<int>(std::floor((player.pos.x + player.halfW * 0.7f) / TILE_SIZE));
+            int minRow = static_cast<int>(std::floor((player.pos.y - player.halfH * 0.7f) / TILE_SIZE));
+            int maxRow = static_cast<int>(std::floor((player.pos.y + player.halfH * 0.7f) / TILE_SIZE));
+
+            for (int r = minRow; r <= maxRow && !escaped; ++r) {
+                for (int c = minCol; c <= maxCol && !escaped; ++c) {
+                    Cell cell = maze.at(r, c);
+                    if (cell == Cell::CHEST) {
+                        maze.set(r, c, Cell::FLOOR);
+                        ++chestsCollected;
+                        PlaySound(audio.chestOpen);
+                    } else if (cell == Cell::EXIT) {
+                        escaped = true;
+                        player.moving = false;
+                        player.animFrame = 0;
+                        PlaySound(audio.exitEscape);
+                    }
+                }
+            }
+        }
+
+        // Debug mode UI geometry (right-side sidebar) & interactive controls.
+        float panelW = 310.0f * uiScale;
+        float panelPad = 18.0f * uiScale;
+        Rectangle debugPanel{
+            static_cast<float>(viewW) - panelW - panelPad,
+            panelPad,
+            panelW,
+            static_cast<float>(viewH) - panelPad * 2.0f
+        };
+
+        float sliderMin = 60.0f;
+        float sliderMax = 700.0f;
+        float innerX = debugPanel.x + 18.0f * uiScale;
+        float innerW = debugPanel.width - 36.0f * uiScale;
+
+        Rectangle speedTrack{
+            innerX,
+            debugPanel.y + 116.0f * uiScale,
+            innerW,
+            10.0f * uiScale
+        };
+        Rectangle speedHitbox{
+            speedTrack.x - 10.0f * uiScale,
+            speedTrack.y - 14.0f * uiScale,
+            speedTrack.width + 20.0f * uiScale,
+            speedTrack.height + 28.0f * uiScale
+        };
+        Rectangle resetSpeedBtn{
+            innerX,
+            speedTrack.y + 26.0f * uiScale,
+            innerW,
+            34.0f * uiScale
+        };
+        Rectangle regenBtn{
+            innerX,
+            resetSpeedBtn.y + resetSpeedBtn.height + 18.0f * uiScale,
+            innerW,
+            44.0f * uiScale
+        };
+
+        if (debugMode) {
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, speedHitbox)) {
+                draggingSpeedSlider = true;
+            }
+            if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                draggingSpeedSlider = false;
+            }
+            if (draggingSpeedSlider) {
+                float t = std::clamp((mousePos.x - speedTrack.x) / speedTrack.width, 0.0f, 1.0f);
+                player.speed = sliderMin + t * (sliderMax - sliderMin);
+            }
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, resetSpeedBtn)) {
+                player.speed = 220.0f;
+            }
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, regenBtn)) {
+                resetStage();
+            }
+        } else {
+            draggingSpeedSlider = false;
+        }
+
+        // Camera setup: full top-down maze view in Debug Mode, or smooth player-follow clamped to maze bounds.
+        float mazeWorldW = maze.getCols() * TILE_SIZE;
+        float mazeWorldH = maze.getRows() * TILE_SIZE;
+
+        if (debugMode) {
+            float availW = std::max(100.0f, debugPanel.x - panelPad * 2.0f);
+            float availH = std::max(100.0f, static_cast<float>(viewH) - panelPad * 2.0f);
+            camera.zoom = std::min(availW / mazeWorldW, availH / mazeWorldH);
+            camera.offset = {panelPad + availW * 0.5f, static_cast<float>(viewH) * 0.5f};
+            camera.target = {mazeWorldW * 0.5f, mazeWorldH * 0.5f};
+            snapCamera = false;
+        } else {
+            camera.offset = {viewW * 0.5f, viewH * 0.5f};
+            float baseZoom = static_cast<float>(viewH) / (TILE_SIZE * 9.5f);
+            camera.zoom = std::max(0.35f, baseZoom * userZoom);
+
+            float halfViewW = (viewW * 0.5f) / camera.zoom;
+            float halfViewH = (viewH * 0.5f) / camera.zoom;
+
+            Vector2 desiredTarget = player.pos;
+            if (mazeWorldW > halfViewW * 2.0f) {
+                desiredTarget.x = std::clamp(desiredTarget.x, halfViewW, mazeWorldW - halfViewW);
+            } else {
+                desiredTarget.x = mazeWorldW * 0.5f;
+            }
+            if (mazeWorldH > halfViewH * 2.0f) {
+                desiredTarget.y = std::clamp(desiredTarget.y, halfViewH, mazeWorldH - halfViewH);
+            } else {
+                desiredTarget.y = mazeWorldH * 0.5f;
+            }
+
+            if (snapCamera) {
+                camera.target = desiredTarget;
+                snapCamera = false;
+            } else {
+                float followAlpha = 1.0f - std::exp(-9.0f * dt);
+                camera.target.x += (desiredTarget.x - camera.target.x) * followAlpha;
+                camera.target.y += (desiredTarget.y - camera.target.y) * followAlpha;
+            }
+        }
+
+        // Frustum-cull visible tiles in world space using the true render viewport size.
+        Vector2 topLeftWorld = GetScreenToWorld2D({0.0f, 0.0f}, camera);
+        Vector2 bottomRightWorld = GetScreenToWorld2D(
+            {static_cast<float>(viewW), static_cast<float>(viewH)}, camera
+        );
+
+        int startCol = std::max(0, static_cast<int>(std::floor(topLeftWorld.x / TILE_SIZE)) - 1);
+        int endCol   = std::min(maze.getCols() - 1, static_cast<int>(std::ceil(bottomRightWorld.x / TILE_SIZE)) + 1);
+        int startRow = std::max(0, static_cast<int>(std::floor(topLeftWorld.y / TILE_SIZE)) - 1);
+        int endRow   = std::min(maze.getRows() - 1, static_cast<int>(std::ceil(bottomRightWorld.y / TILE_SIZE)) + 1);
+
+        float timeSec = static_cast<float>(GetTime());
+        float pulse = 0.85f + 0.15f * std::sin(timeSec * 3.5f);
+        float lanternFlicker = 1.0f + 0.06f * std::sin(timeSec * 11.3f) + 0.04f * std::cos(timeSec * 17.7f);
+
+        BeginDrawing();
+        ClearBackground(Color{8, 7, 12, 255});
+
+        BeginMode2D(camera);
+
+        // Draw maze tiles.
+        for (int r = startRow; r <= endRow; ++r) {
+            for (int c = startCol; c <= endCol; ++c) {
+                Cell cell = maze.at(r, c);
+                switch (cell) {
+                    case Cell::WALL:
+                        drawTile(textures.wall, r, c);
+                        break;
+                    case Cell::FLOOR:
+                        drawTile(textures.floor, r, c);
+                        break;
+                    case Cell::CHEST:
+                        drawTile(textures.floor, r, c);
+                        drawTile(textures.chest, r, c, WHITE, 0.80f);
+                        break;
+                    case Cell::EXIT: {
+                        unsigned char glow = static_cast<unsigned char>(215 + 40 * pulse);
+                        drawTile(textures.exit, r, c, Color{glow, 255, glow, 255});
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Draw animated player sprite aligned cleanly to the collision footprint.
+        {
+            float cellW = static_cast<float>(textures.playerSheet.width) / SHEET_COLS;
+            float cellH = static_cast<float>(textures.playerSheet.height) / SHEET_ROWS;
+
+            int sheetRow = 0;
+            bool flipX = false;
+            switch (player.facing) {
+                case Facing::DOWN:  sheetRow = 0; flipX = false; break;
+                case Facing::UP:    sheetRow = 1; flipX = false; break;
+                case Facing::RIGHT: sheetRow = 2; flipX = false; break;
+                case Facing::LEFT:  sheetRow = 2; flipX = true;  break;
+            }
+
+            Rectangle src{
+                player.animFrame * cellW,
+                sheetRow * cellH,
+                flipX ? -cellW : cellW,
+                cellH
+            };
+
+            // Size the character slightly smaller than TILE_SIZE and anchor boots to the hitbox bottom
+            // so neither boots nor hood clip into surrounding stone walls.
+            float spriteSize = TILE_SIZE * 0.84f;
+            Rectangle dst{
+                player.pos.x - spriteSize * 0.5f,
+                player.pos.y + player.halfH - spriteSize + 2.0f,
+                spriteSize,
+                spriteSize
+            };
+
+            // Warm flickering lantern glow around the survivor.
+            DrawCircleGradient(
+                player.pos,
+                TILE_SIZE * 1.55f * lanternFlicker,
+                Color{255, 190, 95, 42},
+                BLANK
+            );
+
+            // Subtle ground shadow under boots.
+            DrawEllipse(
+                static_cast<int>(player.pos.x),
+                static_cast<int>(player.pos.y + player.halfH - 2.0f),
+                14.0f,
+                5.0f,
+                Color{0, 0, 0, 120}
+            );
+
+            DrawTexturePro(textures.playerSheet, src, dst, {0.0f, 0.0f}, 0.0f, WHITE);
+        }
+
+        // World-space debug highlights (spawn, chests, exit, and exact player hitbox).
+        if (debugMode) {
+            GridPos s = maze.getStart();
+            DrawRectangleLinesEx(
+                Rectangle{s.col * TILE_SIZE + 2.0f, s.row * TILE_SIZE + 2.0f, TILE_SIZE - 4.0f, TILE_SIZE - 4.0f},
+                3.0f, Color{80, 185, 255, 230}
+            );
+            GridPos ex = maze.getExit();
+            DrawRectangleLinesEx(
+                Rectangle{ex.col * TILE_SIZE + 2.0f, ex.row * TILE_SIZE + 2.0f, TILE_SIZE - 4.0f, TILE_SIZE - 4.0f},
+                3.0f, Color{90, 255, 190, 240}
+            );
+            for (int r = 0; r < maze.getRows(); ++r) {
+                for (int c = 0; c < maze.getCols(); ++c) {
+                    if (maze.at(r, c) == Cell::CHEST) {
+                        DrawRectangleLinesEx(
+                            Rectangle{c * TILE_SIZE + 4.0f, r * TILE_SIZE + 4.0f, TILE_SIZE - 8.0f, TILE_SIZE - 8.0f},
+                            3.0f, Color{255, 200, 75, 235}
+                        );
+                    }
+                }
+            }
+            DrawRectangleLinesEx(
+                Rectangle{
+                    player.pos.x - player.halfW,
+                    player.pos.y - player.halfH,
+                    player.halfW * 2.0f,
+                    player.halfH * 2.0f
+                },
+                2.5f, Color{80, 255, 110, 240}
+            );
+        }
+
+        EndMode2D();
+
+        // Screen-space horror lantern darkness overlay (paused while in Debug Mode for full visibility).
+        if (lanternEnabled && !debugMode) {
+            Vector2 playerScreen = GetWorldToScreen2D(player.pos, camera);
+            float overlaySize = std::max(static_cast<float>(viewW), static_cast<float>(viewH)) * 1.45f;
+            float left = playerScreen.x - overlaySize * 0.5f;
+            float top = playerScreen.y - overlaySize * 0.5f;
+            float right = left + overlaySize;
+            float bottom = top + overlaySize;
+
+            Rectangle src{
+                0.0f, 0.0f,
+                static_cast<float>(textures.lanternOverlay.width),
+                static_cast<float>(textures.lanternOverlay.height)
+            };
+            Rectangle dst{left, top, overlaySize, overlaySize};
+            DrawTexturePro(textures.lanternOverlay, src, dst, {0.0f, 0.0f}, 0.0f, WHITE);
+
+            // Seamlessly extend the outer darkness color if the player is near a screen edge.
+            Color edgeDark{5, 4, 10, 224};
+            if (top > 0.0f)    DrawRectangle(0, 0, viewW, static_cast<int>(std::ceil(top)), edgeDark);
+            if (bottom < viewH) DrawRectangle(0, static_cast<int>(std::floor(bottom)), viewW, viewH - static_cast<int>(std::floor(bottom)), edgeDark);
+            if (left > 0.0f)   DrawRectangle(0, static_cast<int>(std::max(0.0f, top)), static_cast<int>(std::ceil(left)), static_cast<int>(std::ceil(std::min<float>(viewH, bottom) - std::max(0.0f, top))), edgeDark);
+            if (right < viewW) DrawRectangle(static_cast<int>(std::floor(right)), static_cast<int>(std::max(0.0f, top)), viewW - static_cast<int>(std::floor(right)), static_cast<int>(std::ceil(std::min<float>(viewH, bottom) - std::max(0.0f, top))), edgeDark);
+        }
+
+        // DPI-scaled dynamic-width HUD (hidden when Debug Mode sidebar is open, or shown cleanly top-left).
+        if (!debugMode) {
+            const char* chestText = TextFormat("CHESTS: %d / %d", chestsCollected, maze.getTotalChests());
+            const char* hintText = audio.muted
+                ? "Arrows: Move | R: New Maze | L: Lantern | M: Unmute | Ctrl+D: Debug"
+                : "Arrows: Move | R: New Maze | L: Lantern | M: Mute | Ctrl+D: Debug";
+
+            int titleFont = static_cast<int>(std::round(22.0f * uiScale));
+            int hintFont = static_cast<int>(std::round(14.0f * uiScale));
+            int pad = static_cast<int>(std::round(16.0f * uiScale));
+            int innerPad = static_cast<int>(std::round(14.0f * uiScale));
+
+            int chestW = MeasureText(chestText, titleFont);
+            int hintW = MeasureText(hintText, hintFont);
+            int boxW = std::max(chestW, hintW) + innerPad * 2;
+            int boxH = titleFont + hintFont + innerPad * 2 + static_cast<int>(std::round(8.0f * uiScale));
+
+            DrawRectangle(pad, pad, boxW, boxH, Color{10, 8, 15, 198});
+            DrawRectangleLinesEx(
+                Rectangle{static_cast<float>(pad), static_cast<float>(pad), static_cast<float>(boxW), static_cast<float>(boxH)},
+                std::max(1.0f, uiScale),
+                Color{95, 40, 45, 225}
+            );
+            DrawText(chestText, pad + innerPad, pad + innerPad, titleFont, Color{230, 190, 120, 255});
+            DrawText(hintText, pad + innerPad, pad + innerPad + titleFont + static_cast<int>(std::round(6.0f * uiScale)), hintFont, Color{185, 180, 195, 255});
+        } else {
+            // Draw Debug Mode sidebar panel.
+            DrawRectangleRec(debugPanel, Color{14, 12, 20, 238});
+            DrawRectangleLinesEx(debugPanel, std::max(1.5f, 1.5f * uiScale), Color{150, 50, 60, 240});
+
+            int h1Font = static_cast<int>(std::round(24.0f * uiScale));
+            int labelFont = static_cast<int>(std::round(16.0f * uiScale));
+            int smallFont = static_cast<int>(std::round(14.0f * uiScale));
+
+            DrawText("DEBUG MODE", static_cast<int>(innerX), static_cast<int>(debugPanel.y + 18.0f * uiScale), h1Font, Color{255, 110, 110, 255});
+            DrawText("Press Ctrl+D to exit", static_cast<int>(innerX), static_cast<int>(debugPanel.y + 48.0f * uiScale), smallFont, Color{170, 165, 185, 255});
+
+            DrawLineEx(
+                {innerX, debugPanel.y + 74.0f * uiScale},
+                {innerX + innerW, debugPanel.y + 74.0f * uiScale},
+                std::max(1.0f, uiScale),
+                Color{70, 45, 55, 200}
+            );
+
+            // Speed slider.
+            DrawText(
+                TextFormat("Player Speed: %.0f px/s", player.speed),
+                static_cast<int>(innerX),
+                static_cast<int>(debugPanel.y + 88.0f * uiScale),
+                labelFont,
+                Color{235, 215, 180, 255}
+            );
+
+            float t = std::clamp((player.speed - sliderMin) / (sliderMax - sliderMin), 0.0f, 1.0f);
+            DrawRectangleRounded(speedTrack, 0.5f, 6, Color{42, 38, 54, 255});
+            Rectangle filledTrack{speedTrack.x, speedTrack.y, speedTrack.width * t, speedTrack.height};
+            DrawRectangleRounded(filledTrack, 0.5f, 6, Color{195, 65, 75, 255});
+
+            float knobX = speedTrack.x + speedTrack.width * t;
+            float knobY = speedTrack.y + speedTrack.height * 0.5f;
+            float knobR = (draggingSpeedSlider ? 11.0f : 9.5f) * uiScale;
+            DrawCircle(static_cast<int>(knobX), static_cast<int>(knobY), knobR, Color{240, 210, 155, 255});
+            DrawCircleLines(static_cast<int>(knobX), static_cast<int>(knobY), knobR, Color{25, 18, 28, 255});
+
+            // Reset Speed button.
+            bool hoverReset = CheckCollisionPointRec(mousePos, resetSpeedBtn);
+            DrawRectangleRounded(resetSpeedBtn, 0.2f, 6, hoverReset ? Color{68, 55, 78, 255} : Color{40, 34, 52, 255});
+            DrawRectangleRoundedLinesEx(resetSpeedBtn, 0.2f, 6, std::max(1.0f, uiScale), Color{110, 90, 125, 230});
+            const char* resetLabel = "Reset Speed (220)";
+            int resetW = MeasureText(resetLabel, smallFont);
+            DrawText(
+                resetLabel,
+                static_cast<int>(resetSpeedBtn.x + (resetSpeedBtn.width - resetW) * 0.5f),
+                static_cast<int>(resetSpeedBtn.y + (resetSpeedBtn.height - smallFont) * 0.5f),
+                smallFont,
+                Color{225, 220, 235, 255}
+            );
+
+            // Generate New Maze button.
+            bool hoverRegen = CheckCollisionPointRec(mousePos, regenBtn);
+            bool pressRegen = hoverRegen && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
+            Color regenBg = pressRegen ? Color{170, 45, 55, 255}
+                          : hoverRegen ? Color{145, 42, 52, 255}
+                                       : Color{105, 32, 42, 255};
+            DrawRectangleRounded(regenBtn, 0.2f, 6, regenBg);
+            DrawRectangleRoundedLinesEx(regenBtn, 0.2f, 6, std::max(1.0f, uiScale), Color{220, 110, 115, 240});
+            const char* regenLabel = "Generate New Maze";
+            int regenW = MeasureText(regenLabel, labelFont);
+            DrawText(
+                regenLabel,
+                static_cast<int>(regenBtn.x + (regenBtn.width - regenW) * 0.5f),
+                static_cast<int>(regenBtn.y + (regenBtn.height - labelFont) * 0.5f),
+                labelFont,
+                WHITE
+            );
+
+            // Live maze & player telemetry.
+            float infoY = regenBtn.y + regenBtn.height + 28.0f * uiScale;
+            float lineStep = 24.0f * uiScale;
+            int pRow = static_cast<int>(std::floor(player.pos.y / TILE_SIZE));
+            int pCol = static_cast<int>(std::floor(player.pos.x / TILE_SIZE));
+
+            DrawLineEx(
+                {innerX, infoY - 12.0f * uiScale},
+                {innerX + innerW, infoY - 12.0f * uiScale},
+                std::max(1.0f, uiScale),
+                Color{70, 45, 55, 200}
+            );
+
+            DrawText(TextFormat("FPS: %d", GetFPS()), static_cast<int>(innerX), static_cast<int>(infoY), smallFont, Color{190, 210, 195, 255});
+            DrawText(TextFormat("Grid: %d x %d", maze.getRows(), maze.getCols()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep), smallFont, Color{195, 190, 210, 255});
+            DrawText(TextFormat("Player Cell: (%d, %d)", pRow, pCol), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 2), smallFont, Color{110, 245, 140, 255});
+            DrawText(TextFormat("Spawn Cell: (%d, %d)", maze.getStart().row, maze.getStart().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 3), smallFont, Color{100, 195, 255, 255});
+            DrawText(TextFormat("Exit Cell:  (%d, %d)", maze.getExit().row, maze.getExit().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 4), smallFont, Color{100, 255, 195, 255});
+            DrawText(TextFormat("Chests: %d / %d", chestsCollected, maze.getTotalChests()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 5), smallFont, Color{255, 205, 95, 255});
+        }
+
+        if (escaped) {
+            DrawRectangle(0, 0, viewW, viewH, Color{0, 0, 0, 160});
+            const char* title = "YOU ESCAPED THE CRYPT";
+            const char* sub = TextFormat(
+                "Chests Collected: %d / %d  -  Press ENTER or R for a new maze",
+                chestsCollected, maze.getTotalChests()
+            );
+            int titleFont = static_cast<int>(std::round(44.0f * uiScale));
+            int subFont = static_cast<int>(std::round(20.0f * uiScale));
+            int titleW = MeasureText(title, titleFont);
+            int subW = MeasureText(sub, subFont);
+            DrawText(title, (viewW - titleW) / 2, viewH / 2 - titleFont, titleFont, Color{170, 240, 210, 255});
+            DrawText(sub, (viewW - subW) / 2, viewH / 2 + static_cast<int>(16 * uiScale), subFont, Color{220, 215, 225, 255});
+        }
+
+        EndDrawing();
+    }
+
+    UnloadTexture(textures.wall);
+    UnloadTexture(textures.floor);
+    UnloadTexture(textures.chest);
+    UnloadTexture(textures.exit);
+    UnloadTexture(textures.playerSheet);
+    UnloadTexture(textures.lanternOverlay);
+
+    for (auto& s : audio.footsteps) UnloadSound(s);
+    UnloadSound(audio.wallBump);
+    UnloadSound(audio.chestOpen);
+    UnloadSound(audio.exitEscape);
+    UnloadMusicStream(audio.ambience);
+    CloseAudioDevice();
+
+    CloseWindow();
+    return 0;
+}
