@@ -65,8 +65,8 @@ void Maze::generate(int chestCount) {
         }
     };
 
-    // 2. Always start from the top-right odd-indexed corner cell and carve it as FLOOR.
-    start_ = {1, cols_ - 2};
+    // 2. Always start from the top-left odd-indexed corner cell and carve it as FLOOR.
+    start_ = {1, 1};
     grid_[start_.row][start_.col] = Cell::FLOOR;
 
     // 3. Seed the frontier list with unvisited cells separated by 2 tiles.

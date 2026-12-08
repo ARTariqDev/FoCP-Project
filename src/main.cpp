@@ -12,6 +12,8 @@ constexpr int MAZE_ROWS = 21;
 constexpr int MAZE_COLS = 31;
 constexpr int CHEST_COUNT = 5;
 constexpr float TILE_SIZE = 64.0f;
+constexpr float DEFAULT_WALK_SPEED = 180.0f;
+constexpr float SPRINT_MULTIPLIER = 1.65f;
 
 constexpr int SHEET_COLS = 4;
 constexpr int SHEET_ROWS = 3;
@@ -25,7 +27,7 @@ enum class Facing {
 
 struct Player {
     Vector2 pos{0.0f, 0.0f};
-    float speed = 220.0f;
+    float speed = DEFAULT_WALK_SPEED;
     // Collision half-extents inside a 64x64 tile (38x38 box -> 26px smooth corridor clearance,
     // aligned closely with the rendered character silhouette so sprites never clip into walls).
     float halfW = 19.0f;
@@ -33,6 +35,7 @@ struct Player {
 
     Facing facing = Facing::DOWN;
     bool moving = false;
+    bool sprinting = false;
     int animFrame = 0;
     float animTimer = 0.0f;
     float wallBumpCooldown = 0.0f;
@@ -113,7 +116,7 @@ Vector2 cellCenter(GridPos cell) {
 
 // Moves the player with exact tile-edge AABB collision resolution and gentle corner sliding
 // so the sprite stays flush against walls without clipping or snagging on corridor corners.
-bool moveAndCollide(const Maze& maze, Player& player, Vector2 moveDir, float dt) {
+bool moveAndCollide(const Maze& maze, Player& player, Vector2 moveDir, float activeSpeed, float dt) {
     constexpr float EPS = 0.01f;
     constexpr float CORNER_ASSIST_SPEED = 140.0f;
     constexpr float CORNER_MAX_OVERLAP = 18.0f;
@@ -121,7 +124,7 @@ bool moveAndCollide(const Maze& maze, Player& player, Vector2 moveDir, float dt)
     bool hitWall = false;
 
     // --- Horizontal axis ---
-    float dx = moveDir.x * player.speed * dt;
+    float dx = moveDir.x * activeSpeed * dt;
     if (dx != 0.0f) {
         float nextX = player.pos.x + dx;
         int minRow = static_cast<int>(std::floor((player.pos.y - player.halfH + EPS) / TILE_SIZE));
@@ -191,7 +194,7 @@ bool moveAndCollide(const Maze& maze, Player& player, Vector2 moveDir, float dt)
     }
 
     // --- Vertical axis ---
-    float dy = moveDir.y * player.speed * dt;
+    float dy = moveDir.y * activeSpeed * dt;
     if (dy != 0.0f) {
         float nextY = player.pos.y + dy;
         int minCol = static_cast<int>(std::floor((player.pos.x - player.halfW + EPS) / TILE_SIZE));
@@ -275,10 +278,28 @@ void drawTile(const Texture2D& tex, int row, int col, Color tint = WHITE, float 
     DrawTexturePro(tex, src, dst, {0.0f, 0.0f}, 0.0f, tint);
 }
 
-void playFootstep(GameAudio& audio, int& stepCounter) {
+void drawCircleGradientCompat(Vector2 center, float radius, Color inner, Color outer) {
+#if defined(RAYLIB_VERSION_MAJOR) && (RAYLIB_VERSION_MAJOR >= 6)
+    DrawCircleGradient(center, radius, inner, outer);
+#else
+    DrawCircleGradient(static_cast<int>(center.x), static_cast<int>(center.y), radius, inner, outer);
+#endif
+}
+
+void drawRoundedLinesCompat(Rectangle rec, float roundness, int segments, float thick, Color color) {
+#if defined(RAYLIB_VERSION_MAJOR) && ((RAYLIB_VERSION_MAJOR > 5) || (RAYLIB_VERSION_MAJOR == 5 && RAYLIB_VERSION_MINOR >= 5))
+    DrawRectangleRoundedLinesEx(rec, roundness, segments, thick, color);
+#else
+    DrawRectangleRoundedLines(rec, roundness, segments, thick, color);
+#endif
+}
+
+void playFootstep(GameAudio& audio, int& stepCounter, bool sprinting) {
     int idx = stepCounter % static_cast<int>(audio.footsteps.size());
     ++stepCounter;
-    float pitch = 0.92f + static_cast<float>(GetRandomValue(0, 16)) * 0.01f;
+    float basePitch = sprinting ? 1.04f : 0.92f;
+    float pitch = basePitch + static_cast<float>(GetRandomValue(0, 14)) * 0.01f;
+    SetSoundVolume(audio.footsteps[idx], sprinting ? 0.72f : 0.52f);
     SetSoundPitch(audio.footsteps[idx], pitch);
     PlaySound(audio.footsteps[idx]);
 }
@@ -342,6 +363,7 @@ int main() {
         player.pos = cellCenter(maze.getStart());
         player.facing = Facing::DOWN;
         player.moving = false;
+        player.sprinting = false;
         player.animFrame = 0;
         player.animTimer = 0.0f;
         player.wallBumpCooldown = 0.0f;
@@ -409,6 +431,8 @@ int main() {
 
             float len = std::sqrt(moveDir.x * moveDir.x + moveDir.y * moveDir.y);
             bool wantsToMove = (len > 0.0f);
+            bool shiftHeld = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+            player.sprinting = wantsToMove && shiftHeld;
 
             if (wantsToMove) {
                 // Update facing direction based on input.
@@ -421,11 +445,15 @@ int main() {
                 moveDir.x /= len;
                 moveDir.y /= len;
 
+                float activeSpeed = player.sprinting ? (player.speed * SPRINT_MULTIPLIER) : player.speed;
                 Vector2 prevPos = player.pos;
-                bool hitWall = moveAndCollide(maze, player, moveDir, dt);
+                bool hitWall = moveAndCollide(maze, player, moveDir, activeSpeed, dt);
 
                 float movedDist = std::hypot(player.pos.x - prevPos.x, player.pos.y - prevPos.y);
                 player.moving = (movedDist > 0.05f);
+                if (!player.moving) {
+                    player.sprinting = false;
+                }
 
                 if (hitWall && !player.moving && player.wallBumpCooldown <= 0.0f) {
                     SetSoundPitch(audio.wallBump, 0.90f + static_cast<float>(GetRandomValue(0, 20)) * 0.01f);
@@ -434,17 +462,18 @@ int main() {
                 }
             } else {
                 player.moving = false;
+                player.sprinting = false;
             }
 
-            // Advance 4-frame walk cycle and sync footsteps to stride frames (1 and 3).
+            // Advance 4-frame walk cycle (faster while sprinting) and sync footsteps to stride frames.
             if (player.moving) {
-                constexpr float FRAME_DURATION = 0.115f;
+                float frameDuration = player.sprinting ? 0.075f : 0.125f;
                 player.animTimer += dt;
-                if (player.animTimer >= FRAME_DURATION) {
-                    player.animTimer -= FRAME_DURATION;
+                if (player.animTimer >= frameDuration) {
+                    player.animTimer -= frameDuration;
                     player.animFrame = (player.animFrame + 1) % SHEET_COLS;
                     if (player.animFrame == 1 || player.animFrame == 3) {
-                        playFootstep(audio, stepCounter);
+                        playFootstep(audio, stepCounter, player.sprinting);
                     }
                 }
             } else {
@@ -527,7 +556,7 @@ int main() {
                 player.speed = sliderMin + t * (sliderMax - sliderMin);
             }
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, resetSpeedBtn)) {
-                player.speed = 220.0f;
+                player.speed = DEFAULT_WALK_SPEED;
             }
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, regenBtn)) {
                 resetStage();
@@ -653,7 +682,7 @@ int main() {
             };
 
             // Warm flickering lantern glow around the survivor.
-            DrawCircleGradient(
+            drawCircleGradientCompat(
                 player.pos,
                 TILE_SIZE * 1.55f * lanternFlicker,
                 Color{255, 190, 95, 42},
@@ -736,8 +765,8 @@ int main() {
         if (!debugMode) {
             const char* chestText = TextFormat("CHESTS: %d / %d", chestsCollected, maze.getTotalChests());
             const char* hintText = audio.muted
-                ? "Arrows: Move | R: New Maze | L: Lantern | M: Unmute | Ctrl+D: Debug"
-                : "Arrows: Move | R: New Maze | L: Lantern | M: Mute | Ctrl+D: Debug";
+                ? "Arrows: Move | Shift: Run | R: New Maze | L: Lantern | M: Unmute | Ctrl+D: Debug"
+                : "Arrows: Move | Shift: Run | R: New Maze | L: Lantern | M: Mute | Ctrl+D: Debug";
 
             int titleFont = static_cast<int>(std::round(22.0f * uiScale));
             int hintFont = static_cast<int>(std::round(14.0f * uiScale));
@@ -778,7 +807,7 @@ int main() {
 
             // Speed slider.
             DrawText(
-                TextFormat("Player Speed: %.0f px/s", player.speed),
+                TextFormat("Walk Speed: %.0f px/s", player.speed),
                 static_cast<int>(innerX),
                 static_cast<int>(debugPanel.y + 88.0f * uiScale),
                 labelFont,
@@ -799,8 +828,8 @@ int main() {
             // Reset Speed button.
             bool hoverReset = CheckCollisionPointRec(mousePos, resetSpeedBtn);
             DrawRectangleRounded(resetSpeedBtn, 0.2f, 6, hoverReset ? Color{68, 55, 78, 255} : Color{40, 34, 52, 255});
-            DrawRectangleRoundedLinesEx(resetSpeedBtn, 0.2f, 6, std::max(1.0f, uiScale), Color{110, 90, 125, 230});
-            const char* resetLabel = "Reset Speed (220)";
+            drawRoundedLinesCompat(resetSpeedBtn, 0.2f, 6, std::max(1.0f, uiScale), Color{110, 90, 125, 230});
+            const char* resetLabel = "Reset Speed (180)";
             int resetW = MeasureText(resetLabel, smallFont);
             DrawText(
                 resetLabel,
@@ -817,7 +846,7 @@ int main() {
                           : hoverRegen ? Color{145, 42, 52, 255}
                                        : Color{105, 32, 42, 255};
             DrawRectangleRounded(regenBtn, 0.2f, 6, regenBg);
-            DrawRectangleRoundedLinesEx(regenBtn, 0.2f, 6, std::max(1.0f, uiScale), Color{220, 110, 115, 240});
+            drawRoundedLinesCompat(regenBtn, 0.2f, 6, std::max(1.0f, uiScale), Color{220, 110, 115, 240});
             const char* regenLabel = "Generate New Maze";
             int regenW = MeasureText(regenLabel, labelFont);
             DrawText(
@@ -833,6 +862,7 @@ int main() {
             float lineStep = 24.0f * uiScale;
             int pRow = static_cast<int>(std::floor(player.pos.y / TILE_SIZE));
             int pCol = static_cast<int>(std::floor(player.pos.x / TILE_SIZE));
+            float liveSpeed = player.sprinting ? (player.speed * SPRINT_MULTIPLIER) : player.speed;
 
             DrawLineEx(
                 {innerX, infoY - 12.0f * uiScale},
@@ -842,11 +872,12 @@ int main() {
             );
 
             DrawText(TextFormat("FPS: %d", GetFPS()), static_cast<int>(innerX), static_cast<int>(infoY), smallFont, Color{190, 210, 195, 255});
-            DrawText(TextFormat("Grid: %d x %d", maze.getRows(), maze.getCols()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep), smallFont, Color{195, 190, 210, 255});
-            DrawText(TextFormat("Player Cell: (%d, %d)", pRow, pCol), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 2), smallFont, Color{110, 245, 140, 255});
-            DrawText(TextFormat("Spawn Cell: (%d, %d)", maze.getStart().row, maze.getStart().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 3), smallFont, Color{100, 195, 255, 255});
-            DrawText(TextFormat("Exit Cell:  (%d, %d)", maze.getExit().row, maze.getExit().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 4), smallFont, Color{100, 255, 195, 255});
-            DrawText(TextFormat("Chests: %d / %d", chestsCollected, maze.getTotalChests()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 5), smallFont, Color{255, 205, 95, 255});
+            DrawText(TextFormat("Move: %s (%.0f px/s)", player.sprinting ? "RUN" : "WALK", liveSpeed), static_cast<int>(innerX), static_cast<int>(infoY + lineStep), smallFont, player.sprinting ? Color{255, 165, 110, 255} : Color{195, 190, 210, 255});
+            DrawText(TextFormat("Grid: %d x %d", maze.getRows(), maze.getCols()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 2), smallFont, Color{195, 190, 210, 255});
+            DrawText(TextFormat("Player Cell: (%d, %d)", pRow, pCol), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 3), smallFont, Color{110, 245, 140, 255});
+            DrawText(TextFormat("Spawn Cell: (%d, %d)", maze.getStart().row, maze.getStart().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 4), smallFont, Color{100, 195, 255, 255});
+            DrawText(TextFormat("Exit Cell:  (%d, %d)", maze.getExit().row, maze.getExit().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 5), smallFont, Color{100, 255, 195, 255});
+            DrawText(TextFormat("Chests: %d / %d", chestsCollected, maze.getTotalChests()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 6), smallFont, Color{255, 205, 95, 255});
         }
 
         if (escaped) {
