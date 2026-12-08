@@ -15,7 +15,14 @@ constexpr float TILE_SIZE = 64.0f;
 constexpr float DEFAULT_WALK_SPEED = 180.0f;
 constexpr float SPRINT_MULTIPLIER = 1.65f;
 
-constexpr int SHEET_COLS = 4;
+constexpr float MAX_STAMINA = 100.0f;
+constexpr float STAMINA_DRAIN_RATE = 28.0f;
+constexpr float STAMINA_REGEN_IDLE = 24.0f;
+constexpr float STAMINA_REGEN_WALK = 16.0f;
+constexpr float STAMINA_REGEN_DELAY = 0.45f;
+constexpr float EXHAUSTION_RECOVERY = 25.0f;
+
+constexpr int SHEET_COLS = 8;
 constexpr int SHEET_ROWS = 3;
 
 enum class Facing {
@@ -36,6 +43,10 @@ struct Player {
     Facing facing = Facing::DOWN;
     bool moving = false;
     bool sprinting = false;
+    float stamina = MAX_STAMINA;
+    float staminaRegenTimer = 0.0f;
+    bool exhausted = false;
+
     int animFrame = 0;
     float animTimer = 0.0f;
     float wallBumpCooldown = 0.0f;
@@ -52,7 +63,9 @@ struct GameTextures {
 };
 
 struct GameAudio {
-    std::array<Sound, 3> footsteps{};
+    std::array<Sound, 3> walkSteps{};
+    std::array<Sound, 3> runSteps{};
+    Sound exhaustedSfx{};
     Sound wallBump{};
     Sound doorLocked{};
     Sound doorUnlock{};
@@ -319,13 +332,13 @@ void drawRoundedLinesCompat(Rectangle rec, float roundness, int segments, float 
 }
 
 void playFootstep(GameAudio& audio, int& stepCounter, bool sprinting) {
-    int idx = stepCounter % static_cast<int>(audio.footsteps.size());
+    auto& bank = sprinting ? audio.runSteps : audio.walkSteps;
+    int idx = stepCounter % static_cast<int>(bank.size());
     ++stepCounter;
-    float basePitch = sprinting ? 1.04f : 0.92f;
-    float pitch = basePitch + static_cast<float>(GetRandomValue(0, 14)) * 0.01f;
-    SetSoundVolume(audio.footsteps[idx], sprinting ? 0.72f : 0.52f);
-    SetSoundPitch(audio.footsteps[idx], pitch);
-    PlaySound(audio.footsteps[idx]);
+    float pitch = 0.93f + static_cast<float>(GetRandomValue(0, 14)) * 0.01f;
+    SetSoundVolume(bank[idx], sprinting ? 0.64f : 0.48f);
+    SetSoundPitch(bank[idx], pitch);
+    PlaySound(bank[idx]);
 }
 
 } // namespace
@@ -339,16 +352,24 @@ int main() {
     MaximizeWindow();
     SetTargetFPS(60);
 
-    // Initialize raylib audio engine and load sound effects + looping horror ambience.
+    // Initialize raylib audio engine and load distinct walk/run SFX + looping horror ambience.
     InitAudioDevice();
     GameAudio audio;
-    audio.footsteps[0] = loadSfx("assets/sfx/footstep_1.wav");
-    audio.footsteps[1] = loadSfx("assets/sfx/footstep_2.wav");
-    audio.footsteps[2] = loadSfx("assets/sfx/footstep_3.wav");
-    for (auto& s : audio.footsteps) SetSoundVolume(s, 0.55f);
+    audio.walkSteps[0] = loadSfx("assets/sfx/walk_1.wav");
+    audio.walkSteps[1] = loadSfx("assets/sfx/walk_2.wav");
+    audio.walkSteps[2] = loadSfx("assets/sfx/walk_3.wav");
+    for (auto& s : audio.walkSteps) SetSoundVolume(s, 0.48f);
+
+    audio.runSteps[0] = loadSfx("assets/sfx/run_1.wav");
+    audio.runSteps[1] = loadSfx("assets/sfx/run_2.wav");
+    audio.runSteps[2] = loadSfx("assets/sfx/run_3.wav");
+    for (auto& s : audio.runSteps) SetSoundVolume(s, 0.64f);
+
+    audio.exhaustedSfx = loadSfx("assets/sfx/exhausted.wav");
+    SetSoundVolume(audio.exhaustedSfx, 0.55f);
 
     audio.wallBump = loadSfx("assets/sfx/wall_bump.wav");
-    SetSoundVolume(audio.wallBump, 0.55f);
+    SetSoundVolume(audio.wallBump, 0.45f);
 
     audio.doorLocked = loadSfx("assets/sfx/door_locked.wav");
     SetSoundVolume(audio.doorLocked, 0.72f);
@@ -405,6 +426,9 @@ int main() {
         player.facing = Facing::DOWN;
         player.moving = false;
         player.sprinting = false;
+        player.stamina = MAX_STAMINA;
+        player.staminaRegenTimer = 0.0f;
+        player.exhausted = false;
         player.animFrame = 0;
         player.animTimer = 0.0f;
         player.wallBumpCooldown = 0.0f;
@@ -480,7 +504,8 @@ int main() {
             float len = std::sqrt(moveDir.x * moveDir.x + moveDir.y * moveDir.y);
             bool wantsToMove = (len > 0.0f);
             bool shiftHeld = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-            player.sprinting = wantsToMove && shiftHeld;
+            bool canSprint = !player.exhausted && player.stamina > 0.0f;
+            player.sprinting = wantsToMove && shiftHeld && canSprint;
 
             if (wantsToMove) {
                 // Update facing direction based on input.
@@ -522,16 +547,37 @@ int main() {
                 player.sprinting = false;
             }
 
-            // Advance 4-frame walk/run cycle and sync footsteps to stride contact frames.
+            // Update stamina drain, exhaustion cooldown, and regeneration.
+            if (player.sprinting) {
+                player.stamina = std::max(0.0f, player.stamina - STAMINA_DRAIN_RATE * dt);
+                player.staminaRegenTimer = STAMINA_REGEN_DELAY;
+                if (player.stamina <= 0.0f) {
+                    player.exhausted = true;
+                    player.sprinting = false;
+                    PlaySound(audio.exhaustedSfx);
+                }
+            } else {
+                if (player.staminaRegenTimer > 0.0f) {
+                    player.staminaRegenTimer = std::max(0.0f, player.staminaRegenTimer - dt);
+                } else if (player.stamina < MAX_STAMINA) {
+                    float regenRate = player.moving ? STAMINA_REGEN_WALK : STAMINA_REGEN_IDLE;
+                    player.stamina = std::min(MAX_STAMINA, player.stamina + regenRate * dt);
+                }
+                if (player.exhausted && player.stamina >= EXHAUSTION_RECOVERY) {
+                    player.exhausted = false;
+                }
+            }
+
+            // Advance smooth 8-frame walk/run cycle and sync distinct footsteps to stride contact frames.
             if (player.moving) {
-                float frameDuration = player.sprinting ? 0.082f : 0.125f;
+                float frameDuration = player.sprinting ? 0.048f : 0.072f;
                 player.animTimer += dt;
                 if (player.animTimer >= frameDuration) {
                     player.animTimer -= frameDuration;
                     player.animFrame = (player.animFrame + 1) % SHEET_COLS;
                     bool isContactFrame = player.sprinting
-                        ? (player.animFrame == 0 || player.animFrame == 2)
-                        : (player.animFrame == 1 || player.animFrame == 3);
+                        ? (player.animFrame == 0 || player.animFrame == 4)
+                        : (player.animFrame == 2 || player.animFrame == 6);
                     if (isContactFrame) {
                         playFootstep(audio, stepCounter, player.sprinting);
                     }
@@ -853,20 +899,24 @@ int main() {
         if (!debugMode) {
             const char* keyText = TextFormat("KEYS / LORE: %d / %d", keysCollected, maze.getTotalChests());
             const char* exitStatus = exitUnlocked ? "   |   EXIT: UNSEALED" : "   |   EXIT: LOCKED";
+            const char* staminaLabel = player.exhausted ? "EXHAUSTED" : "STAMINA";
             const char* hintText = audio.muted
                 ? "Arrows: Move | Shift: Run | R: New Maze | L: Lantern | M: Unmute | Ctrl+D: Debug"
                 : "Arrows: Move | Shift: Run | R: New Maze | L: Lantern | M: Mute | Ctrl+D: Debug";
 
             int titleFont = static_cast<int>(std::round(22.0f * uiScale));
+            int smallLabelFont = static_cast<int>(std::round(13.0f * uiScale));
             int hintFont = static_cast<int>(std::round(14.0f * uiScale));
             int pad = static_cast<int>(std::round(16.0f * uiScale));
             int innerPad = static_cast<int>(std::round(14.0f * uiScale));
+            int barH = static_cast<int>(std::round(12.0f * uiScale));
+            int gap = static_cast<int>(std::round(8.0f * uiScale));
 
             int keyW = MeasureText(keyText, titleFont);
             int statusW = MeasureText(exitStatus, titleFont);
             int hintW = MeasureText(hintText, hintFont);
             int boxW = std::max(keyW + statusW, hintW) + innerPad * 2;
-            int boxH = titleFont + hintFont + innerPad * 2 + static_cast<int>(std::round(8.0f * uiScale));
+            int boxH = innerPad * 2 + titleFont + gap + std::max(smallLabelFont, barH) + gap + hintFont;
 
             DrawRectangle(pad, pad, boxW, boxH, Color{10, 8, 15, 198});
             DrawRectangleLinesEx(
@@ -882,7 +932,40 @@ int main() {
                 titleFont,
                 exitUnlocked ? Color{115, 245, 200, 255} : Color{215, 85, 90, 255}
             );
-            DrawText(hintText, pad + innerPad, pad + innerPad + titleFont + static_cast<int>(std::round(6.0f * uiScale)), hintFont, Color{185, 180, 195, 255});
+
+            // Stamina bar row.
+            int rowY = pad + innerPad + titleFont + gap;
+            int labelAreaW = MeasureText("EXHAUSTED", smallLabelFont) + static_cast<int>(std::round(10.0f * uiScale));
+            float staminaFrac = std::clamp(player.stamina / MAX_STAMINA, 0.0f, 1.0f);
+            bool lowOrExhausted = player.exhausted || staminaFrac < 0.28f;
+            float warnPulse = 0.72f + 0.28f * std::sin(timeSec * 8.0f);
+
+            Color labelColor = lowOrExhausted
+                ? Color{static_cast<unsigned char>(235 * warnPulse), 75, 80, 255}
+                : Color{205, 190, 165, 255};
+            DrawText(staminaLabel, pad + innerPad, rowY, smallLabelFont, labelColor);
+
+            float barX = static_cast<float>(pad + innerPad + labelAreaW);
+            float barW = static_cast<float>(boxW - innerPad * 2 - labelAreaW);
+            Rectangle barBg{barX, static_cast<float>(rowY + 1), barW, static_cast<float>(barH)};
+            DrawRectangleRounded(barBg, 0.35f, 4, Color{28, 24, 38, 240});
+
+            if (staminaFrac > 0.001f) {
+                Color fillCol = lowOrExhausted
+                    ? Color{215, 65, 70, 255}
+                    : (player.sprinting ? Color{245, 200, 115, 255} : Color{205, 160, 88, 255});
+                Rectangle barFill{barX, static_cast<float>(rowY + 1), barW * staminaFrac, static_cast<float>(barH)};
+                DrawRectangleRounded(barFill, 0.35f, 4, fillCol);
+            }
+            if (player.exhausted) {
+                // Show 25% recovery threshold marker.
+                float threshX = barX + barW * (EXHAUSTION_RECOVERY / MAX_STAMINA);
+                DrawLineEx({threshX, barBg.y}, {threshX, barBg.y + barBg.height}, std::max(1.5f, uiScale), Color{245, 220, 220, 200});
+            }
+            drawRoundedLinesCompat(barBg, 0.35f, 4, std::max(1.0f, uiScale * 0.85f), Color{95, 78, 88, 210});
+
+            int hintY = rowY + std::max(smallLabelFont, barH) + gap;
+            DrawText(hintText, pad + innerPad, hintY, hintFont, Color{185, 180, 195, 255});
         } else {
             // Draw Debug Mode sidebar panel.
             DrawRectangleRec(debugPanel, Color{14, 12, 20, 238});
@@ -970,11 +1053,12 @@ int main() {
 
             DrawText(TextFormat("FPS: %d", GetFPS()), static_cast<int>(innerX), static_cast<int>(infoY), smallFont, Color{190, 210, 195, 255});
             DrawText(TextFormat("Move: %s (%.0f px/s)", player.sprinting ? "RUN" : "WALK", liveSpeed), static_cast<int>(innerX), static_cast<int>(infoY + lineStep), smallFont, player.sprinting ? Color{255, 165, 110, 255} : Color{195, 190, 210, 255});
-            DrawText(TextFormat("Grid: %d x %d  (Loops: %d)", maze.getRows(), maze.getCols(), maze.getLoopsAdded()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 2), smallFont, Color{195, 190, 210, 255});
-            DrawText(TextFormat("Player Cell: (%d, %d)", pRow, pCol), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 3), smallFont, Color{110, 245, 140, 255});
-            DrawText(TextFormat("Spawn Cell: (%d, %d)", maze.getStart().row, maze.getStart().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 4), smallFont, Color{100, 195, 255, 255});
-            DrawText(TextFormat("Exit (%s): (%d, %d)", exitUnlocked ? "OPEN" : "LOCKED", maze.getExit().row, maze.getExit().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 5), smallFont, exitUnlocked ? Color{100, 255, 195, 255} : Color{255, 100, 105, 255});
-            DrawText(TextFormat("Keys / Lore: %d / %d", keysCollected, maze.getTotalChests()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 6), smallFont, Color{255, 205, 95, 255});
+            DrawText(TextFormat("Stamina: %.0f%%%s", player.stamina, player.exhausted ? " [EXHAUSTED]" : ""), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 2), smallFont, player.exhausted ? Color{255, 95, 100, 255} : Color{235, 195, 115, 255});
+            DrawText(TextFormat("Grid: %d x %d  (Loops: %d)", maze.getRows(), maze.getCols(), maze.getLoopsAdded()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 3), smallFont, Color{195, 190, 210, 255});
+            DrawText(TextFormat("Player Cell: (%d, %d)", pRow, pCol), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 4), smallFont, Color{110, 245, 140, 255});
+            DrawText(TextFormat("Spawn Cell: (%d, %d)", maze.getStart().row, maze.getStart().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 5), smallFont, Color{100, 195, 255, 255});
+            DrawText(TextFormat("Exit (%s): (%d, %d)", exitUnlocked ? "OPEN" : "LOCKED", maze.getExit().row, maze.getExit().col), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 6), smallFont, exitUnlocked ? Color{100, 255, 195, 255} : Color{255, 100, 105, 255});
+            DrawText(TextFormat("Keys / Lore: %d / %d", keysCollected, maze.getTotalChests()), static_cast<int>(innerX), static_cast<int>(infoY + lineStep * 7), smallFont, Color{255, 205, 95, 255});
         }
 
         // Bottom atmospheric lore / locked-door toast banner.
@@ -1029,7 +1113,9 @@ int main() {
     UnloadTexture(textures.playerRunSheet);
     UnloadTexture(textures.lanternOverlay);
 
-    for (auto& s : audio.footsteps) UnloadSound(s);
+    for (auto& s : audio.walkSteps) UnloadSound(s);
+    for (auto& s : audio.runSteps) UnloadSound(s);
+    UnloadSound(audio.exhaustedSfx);
     UnloadSound(audio.wallBump);
     UnloadSound(audio.doorLocked);
     UnloadSound(audio.doorUnlock);
