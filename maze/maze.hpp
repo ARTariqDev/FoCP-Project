@@ -25,8 +25,9 @@ class Maze {
 public:
     Maze(int rows, int cols);
 
-    // Generates a perfect maze (spanning tree) using Randomized Prim's algorithm,
-    // then places EXIT at the farthest cell from start and CHESTs in dead ends.
+    // Generates a spanning-tree maze via Randomized Prim's, carves 5%-10% post-generation
+    // dead-end loops for escape routes, places a locked EXIT along the outer perimeter,
+    // and places N compulsory CHESTs at dead ends / high-distance nodes away from spawn.
     void generate(int chestCount = 5);
 
     int getRows() const { return rows_; }
@@ -36,11 +37,12 @@ public:
     void set(int row, int col, Cell cell);
 
     bool inBounds(int row, int col) const;
-    bool isWalkable(int row, int col) const;
+    bool isWalkable(int row, int col, bool exitUnlocked = false) const;
 
     GridPos getStart() const { return start_; }
     GridPos getExit() const { return exit_; }
     int getTotalChests() const { return totalChests_; }
+    int getLoopsAdded() const { return loopsAdded_; }
 
 private:
     int rows_;
@@ -49,7 +51,10 @@ private:
     GridPos start_;
     GridPos exit_;
     int totalChests_ = 0;
+    int loopsAdded_ = 0;
 
-    void placeExit();
-    void placeChests(int chestCount);
+    void addDeadEndLoops();
+    std::vector<std::vector<int>> computeDistances() const;
+    void placePerimeterExit(const std::vector<std::vector<int>>& dist);
+    void placeCompulsoryChests(int chestCount, const std::vector<std::vector<int>>& dist);
 };
