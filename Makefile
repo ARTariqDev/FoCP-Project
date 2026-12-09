@@ -19,7 +19,11 @@ endif
 
 ifeq ($(PLATFORM),Windows)
     ifeq ($(origin CXX), default)
-        CXX := g++
+        ifneq ($(wildcard C:/raylib/w64devkit/bin/g++.exe),)
+            CXX := C:/raylib/w64devkit/bin/g++.exe
+        else
+            CXX := g++
+        endif
     endif
     TARGET := rythm_hell.exe
 
