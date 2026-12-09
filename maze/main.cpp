@@ -1,4 +1,4 @@
-#include "../maze/maze.hpp"
+#include "maze.hpp"
 #include "raylib.h"
 
 #include <algorithm>

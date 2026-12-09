@@ -1,10 +1,17 @@
 # Cross-platform Makefile for Rythm Hell (Windows / macOS / Linux)
+# Run a game with: mingw32-make run maze  or  mingw32-make run rythm
 # Optional override on Windows if raylib is in a custom folder:
 #   make RAYLIB_PATH=C:/raylib/raylib/src
 
-SRCS := src/main.cpp maze/maze.cpp
-DEPS := $(SRCS) maze/maze.hpp
 CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze
+GAMES := maze rythm
+GAME := $(word 2,$(MAKECMDGOALS))
+
+ifneq ($(filter run,$(MAKECMDGOALS)),)
+    ifeq ($(filter $(GAME),$(GAMES)),)
+        $(error Usage: mingw32-make run <maze|rythm>)
+    endif
+endif
 
 ifeq ($(OS),Windows_NT)
     PLATFORM := Windows
@@ -18,6 +25,7 @@ else
 endif
 
 ifeq ($(PLATFORM),Windows)
+    EXEEXT := .exe
     ifeq ($(origin CXX), default)
         ifneq ($(wildcard C:/raylib/w64devkit/bin/g++.exe),)
             CXX := C:/raylib/w64devkit/bin/g++.exe
@@ -25,8 +33,6 @@ ifeq ($(PLATFORM),Windows)
             CXX := g++
         endif
     endif
-    TARGET := rythm_hell.exe
-
     ifdef RAYLIB_PATH
         CXXFLAGS += -I$(RAYLIB_PATH)/include -I$(RAYLIB_PATH)/src -I$(RAYLIB_PATH)
         LDFLAGS_PATH := -L$(RAYLIB_PATH)/lib -L$(RAYLIB_PATH)/src -L$(RAYLIB_PATH)
@@ -40,48 +46,73 @@ ifeq ($(PLATFORM),Windows)
     LDFLAGS := $(LDFLAGS_PATH) -lraylib -lopengl32 -lgdi32 -lwinmm
 
     ifneq ($(MSYSTEM)$(wildcard $(SHELL)),)
-        RUN_CMD := ./$(TARGET)
-        CLEAN_CMD := rm -f $(TARGET)
-    else
-        RUN_CMD := .\$(TARGET)
-        CLEAN_CMD := if exist $(TARGET) del /Q $(TARGET)
+        WINDOWS_RUN_STYLE := POSIX
     endif
 else ifeq ($(PLATFORM),macOS)
+    EXEEXT :=
     ifeq ($(origin CXX), default)
         CXX := clang++
     endif
-    TARGET := rythm_hell
     BREW_PREFIX := $(shell brew --prefix 2>/dev/null || echo /opt/homebrew)
     CXXFLAGS += -I$(BREW_PREFIX)/include
     LDFLAGS := -L$(BREW_PREFIX)/lib -lraylib -framework OpenGL -framework Cocoa -framework IOKit -framework CoreVideo
-    RUN_CMD := ./$(TARGET)
-    CLEAN_CMD := rm -f $(TARGET)
 else
+    EXEEXT :=
     ifeq ($(origin CXX), default)
         CXX := g++
     endif
-    TARGET := rythm_hell
     LDFLAGS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
-    RUN_CMD := ./$(TARGET)
-    CLEAN_CMD := rm -f $(TARGET)
 endif
 
-.PHONY: all run clean info
+.PHONY: all run clean info maze rythm
 
-all: $(TARGET)
+MAZE_TARGET := maze_game$(EXEEXT)
+RYTHM_TARGET := rythm_game$(EXEEXT)
 
-$(TARGET): $(DEPS)
-	$(CXX) $(CXXFLAGS) $(SRCS) -o $(TARGET) $(LDFLAGS)
+ifeq ($(GAME),maze)
+    GAME_TARGET := $(MAZE_TARGET)
+else ifeq ($(GAME),rythm)
+    GAME_TARGET := $(RYTHM_TARGET)
+endif
 
-run: $(TARGET)
+ifeq ($(PLATFORM),Windows)
+    ifeq ($(WINDOWS_RUN_STYLE),POSIX)
+        RUN_CMD := ./$(GAME_TARGET)
+    else
+        RUN_CMD := .\$(GAME_TARGET)
+    endif
+else
+    RUN_CMD := ./$(GAME_TARGET)
+endif
+
+all: $(MAZE_TARGET) $(RYTHM_TARGET)
+
+$(MAZE_TARGET): maze/main.cpp maze/maze.cpp maze/maze.hpp
+	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze.cpp -o $@ $(LDFLAGS)
+
+$(RYTHM_TARGET): rythm/main.cpp
+	$(CXX) $(CXXFLAGS) rythm/main.cpp -o $@ $(LDFLAGS)
+
+run: $(GAME_TARGET)
 	$(RUN_CMD)
 
 clean:
-	$(CLEAN_CMD)
+ifeq ($(PLATFORM),Windows)
+    ifneq ($(MSYSTEM)$(wildcard $(SHELL)),)
+	rm -f $(MAZE_TARGET) $(RYTHM_TARGET)
+    else
+	if exist $(MAZE_TARGET) del /Q $(MAZE_TARGET)
+	if exist $(RYTHM_TARGET) del /Q $(RYTHM_TARGET)
+    endif
+else
+	rm -f $(MAZE_TARGET) $(RYTHM_TARGET)
+endif
 
 info:
 	@echo "Platform: $(PLATFORM)"
 	@echo "Compiler: $(CXX)"
-	@echo "Target:   $(TARGET)"
+	@echo "Targets:  $(MAZE_TARGET) $(RYTHM_TARGET)"
 	@echo "CXXFLAGS: $(CXXFLAGS)"
 	@echo "LDFLAGS:  $(LDFLAGS)"
+
+maze rythm:
