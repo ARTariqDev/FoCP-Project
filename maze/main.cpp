@@ -1001,7 +1001,7 @@ int main() {
 
             // Monster AI Priority State Machine Update.
             if (phase == GamePhase::PLAYING) {
-                MonsterUpdateEvents mEvents = monster.update(maze, levelCfg, player.pos, TILE_SIZE, activeLure, dt);
+                MonsterUpdateEvents mEvents = monster.update(maze, levelCfg, player.pos, player.sprinting, TILE_SIZE, activeLure, dt);
                 monsterHasLos = mEvents.hasLos;
 
                 if (mEvents.capturedPlayer) {
@@ -1457,19 +1457,59 @@ int main() {
                 Color{180, 125, 255, 95}
             );
 
-            // Monster LOS Sight Radius & Chase-Break Radius (centered on monster).
-            DrawCircleLines(
-                static_cast<int>(monster.getPos().x),
-                static_cast<int>(monster.getPos().y),
-                levelCfg.losRangeTiles * TILE_SIZE,
-                Color{255, 200, 75, 115}
-            );
-            DrawCircleLines(
-                static_cast<int>(monster.getPos().x),
-                static_cast<int>(monster.getPos().y),
-                levelCfg.chaseBreakRadiusTiles * TILE_SIZE,
-                monster.getState() == MonsterState::CHASE ? Color{255, 70, 80, 210} : Color{255, 85, 90, 95}
-            );
+            // Monster Directional Forward Vision Cone (130 deg) + Close-Sense / Sprint-Hearing Rings.
+            {
+                Vector2 mPos = monster.getPos();
+                float centerAngleRad = 0.0f;
+                switch (monster.getFacing()) {
+                    case MonsterFacing::RIGHT: centerAngleRad = 0.0f; break;
+                    case MonsterFacing::DOWN:  centerAngleRad = 1.5707963f; break;
+                    case MonsterFacing::LEFT:  centerAngleRad = 3.1415926f; break;
+                    case MonsterFacing::UP:    centerAngleRad = -1.5707963f; break;
+                }
+                float halfRad = levelCfg.visionHalfAngleDeg * (3.14159265f / 180.0f);
+                float coneR = levelCfg.losRangeTiles * TILE_SIZE;
+                constexpr int CONE_SEGS = 20;
+                Color coneFill = monsterHasLos ? Color{255, 70, 75, 42} : Color{255, 200, 75, 34};
+                Color coneEdge = monsterHasLos ? Color{255, 85, 90, 200} : Color{255, 200, 75, 165};
+
+                Vector2 prevPt{
+                    mPos.x + std::cos(centerAngleRad - halfRad) * coneR,
+                    mPos.y + std::sin(centerAngleRad - halfRad) * coneR
+                };
+                DrawLineEx(mPos, prevPt, 2.0f, coneEdge);
+                for (int i = 1; i <= CONE_SEGS; ++i) {
+                    float a = (centerAngleRad - halfRad) + (2.0f * halfRad) * (static_cast<float>(i) / CONE_SEGS);
+                    Vector2 curPt{mPos.x + std::cos(a) * coneR, mPos.y + std::sin(a) * coneR};
+                    // Counter-clockwise winding for raylib DrawTriangle
+                    DrawTriangle(mPos, curPt, prevPt, coneFill);
+                    DrawLineEx(prevPt, curPt, 2.0f, coneEdge);
+                    prevPt = curPt;
+                }
+                DrawLineEx(mPos, prevPt, 2.0f, coneEdge);
+
+                // Behind/beside close-sense ring (walk vs expanded sprint hearing ring).
+                DrawCircleLines(
+                    static_cast<int>(mPos.x),
+                    static_cast<int>(mPos.y),
+                    levelCfg.closeSenseWalkTiles * TILE_SIZE,
+                    Color{255, 155, 75, 150}
+                );
+                DrawCircleLines(
+                    static_cast<int>(mPos.x),
+                    static_cast<int>(mPos.y),
+                    levelCfg.closeSenseSprintTiles * TILE_SIZE,
+                    player.sprinting ? Color{255, 95, 55, 210} : Color{255, 115, 65, 80}
+                );
+
+                // Chase-break radius.
+                DrawCircleLines(
+                    static_cast<int>(mPos.x),
+                    static_cast<int>(mPos.y),
+                    levelCfg.chaseBreakRadiusTiles * TILE_SIZE,
+                    monster.getState() == MonsterState::CHASE ? Color{255, 70, 80, 210} : Color{255, 85, 90, 95}
+                );
+            }
 
             // Monster LOS ray.
             DrawLineEx(
@@ -1958,7 +1998,7 @@ int main() {
                 DrawText(TextFormat("FPS: %d  |  Time: %02d:%02d%s", GetFPS(), totalSec / 60, totalSec % 60, timerPaused ? " [P]" : ""), static_cast<int>(innerX), static_cast<int>(infoY), smallFont, Color{190, 210, 195, 255});
                 DrawText(TextFormat("Monster: %s%s", Monster::stateName(monster.getState()), monsterHasLos ? " [LOS]" : ""), static_cast<int>(innerX), static_cast<int>(infoY + step), smallFont, mStateCol);
                 DrawText(TextFormat("M-Spd: %.0f / %.0f / %.0f", levelCfg.monsterSearchSpeed, levelCfg.monsterInvestigateSpeed, levelCfg.monsterChaseSpeed), static_cast<int>(innerX), static_cast<int>(infoY + step * 2), smallFont, Color{215, 180, 185, 255});
-                DrawText(TextFormat("BFS Ring: %.0f-%.0ft  |  LOS: %.1ft", levelCfg.searchMinRadiusTiles, levelCfg.searchMaxRadiusTiles, levelCfg.losRangeTiles), static_cast<int>(innerX), static_cast<int>(infoY + step * 3), smallFont, Color{195, 150, 255, 255});
+                DrawText(TextFormat("BFS Ring: %.0f-%.0ft | Hear: %.1f/%.1ft", levelCfg.searchMinRadiusTiles, levelCfg.searchMaxRadiusTiles, levelCfg.closeSenseWalkTiles, levelCfg.closeSenseSprintTiles), static_cast<int>(innerX), static_cast<int>(infoY + step * 3), smallFont, Color{195, 150, 255, 255});
                 DrawText(TextFormat("Lures: %d%s  |  Stam: %.0f%%", luresRemaining, activeLure.active ? TextFormat("(%.1fs)", activeLure.timer) : "", player.stamina), static_cast<int>(innerX), static_cast<int>(infoY + step * 4), smallFont, Color{140, 230, 245, 255});
                 DrawText(TextFormat("Grid: %dx%d  (Loops: %d)", maze.getRows(), maze.getCols(), maze.getLoopsAdded()), static_cast<int>(innerX), static_cast<int>(infoY + step * 5), smallFont, Color{195, 190, 210, 255});
                 DrawText(TextFormat("Player: (%d,%d)  Exit: (%d,%d)", pRow, pCol, maze.getExit().row, maze.getExit().col), static_cast<int>(innerX), static_cast<int>(infoY + step * 6), smallFont, Color{110, 245, 140, 255});

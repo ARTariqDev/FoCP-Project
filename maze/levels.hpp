@@ -14,6 +14,9 @@ struct LevelConfig {
     float monsterInvestigateSpeed = 100.0f;
     float monsterChaseSpeed = 135.0f;
     float losRangeTiles = 7.5f;
+    float visionHalfAngleDeg = 65.0f;
+    float closeSenseWalkTiles = 2.5f;
+    float closeSenseSprintTiles = 4.2f;
     float chaseBreakRadiusTiles = 5.5f;
     float searchMinRadiusTiles = 5.0f;
     float searchMaxRadiusTiles = 12.0f;
@@ -48,6 +51,9 @@ inline LevelConfig getLevelConfig(int level) {
     cfg.monsterChaseSpeed = 135.0f + static_cast<float>(lvl - 1) * 7.0f;
 
     cfg.losRangeTiles = 7.5f + static_cast<float>(lvl - 1) * 0.25f;
+    cfg.visionHalfAngleDeg = 65.0f;          // 130-degree forward vision cone
+    cfg.closeSenseWalkTiles = 2.5f;          // Behind/beside close-sense radius while walking
+    cfg.closeSenseSprintTiles = 4.2f;        // Expanded hearing radius when player sprints
     cfg.chaseBreakRadiusTiles = 5.5f + static_cast<float>(lvl - 1) * 0.22f;
 
     // BFS search ring tightens every level so the stalker zeroes in closer as mazes grow:

@@ -34,6 +34,7 @@ struct MonsterUpdateEvents {
     bool capturedPlayer = false;
     bool stepped = false;
     bool hasLos = false;
+    bool heardSprint = false;
 };
 
 class Monster {
@@ -48,6 +49,7 @@ public:
         const Maze& maze,
         const LevelConfig& cfg,
         Vector2 playerPos,
+        bool playerSprinting,
         float tileSize,
         const ActiveLure& lure,
         float dt
@@ -66,6 +68,16 @@ public:
     static const char* stateName(MonsterState s);
     static std::vector<GridPos> computeBfsPath(const Maze& maze, GridPos start, GridPos goal);
     static bool checkLineOfSight(const Maze& maze, Vector2 from, Vector2 to, float tileSize, float maxRangePx);
+    static bool canDetectPlayer(
+        const Maze& maze,
+        Vector2 monsterPos,
+        MonsterFacing facing,
+        Vector2 playerPos,
+        bool playerSprinting,
+        float tileSize,
+        const LevelConfig& cfg,
+        bool* outByHearing = nullptr
+    );
 
 private:
     Vector2 pos_{0.0f, 0.0f};

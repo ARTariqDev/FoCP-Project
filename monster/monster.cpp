@@ -25,6 +25,16 @@ GridPos worldToGrid(Vector2 pos, float tileSize) {
         static_cast<int>(std::floor(pos.x / tileSize))
     };
 }
+
+Vector2 facingToUnitVec(MonsterFacing facing) {
+    switch (facing) {
+        case MonsterFacing::DOWN:  return {0.0f, 1.0f};
+        case MonsterFacing::UP:    return {0.0f, -1.0f};
+        case MonsterFacing::RIGHT: return {1.0f, 0.0f};
+        case MonsterFacing::LEFT:  return {-1.0f, 0.0f};
+    }
+    return {0.0f, 1.0f};
+}
 } // namespace
 
 const char* Monster::stateName(MonsterState s) {
@@ -145,6 +155,51 @@ bool Monster::checkLineOfSight(const Maze& maze, Vector2 from, Vector2 to, float
     return true;
 }
 
+bool Monster::canDetectPlayer(
+    const Maze& maze,
+    Vector2 monsterPos,
+    MonsterFacing facing,
+    Vector2 playerPos,
+    bool playerSprinting,
+    float tileSize,
+    const LevelConfig& cfg,
+    bool* outByHearing
+) {
+    if (outByHearing) *outByHearing = false;
+
+    float dx = playerPos.x - monsterPos.x;
+    float dy = playerPos.y - monsterPos.y;
+    float dist = std::hypot(dx, dy);
+    float maxRangePx = cfg.losRangeTiles * tileSize;
+
+    if (dist > maxRangePx) {
+        return false;
+    }
+    if (!checkLineOfSight(maze, monsterPos, playerPos, tileSize, maxRangePx)) {
+        return false;
+    }
+
+    // 1. Forward vision cone (~130 deg) out to full LOS range.
+    if (dist < 1.0f) {
+        return true;
+    }
+    Vector2 fwd = facingToUnitVec(facing);
+    float dot = (dx * fwd.x + dy * fwd.y) / dist;
+    float minCos = std::cos(cfg.visionHalfAngleDeg * (3.14159265f / 180.0f));
+    if (dot >= minCos) {
+        return true;
+    }
+
+    // 2. Behind/beside close-range sense: wider if the player is loudly sprinting.
+    float closeSensePx = (playerSprinting ? cfg.closeSenseSprintTiles : cfg.closeSenseWalkTiles) * tileSize;
+    if (dist <= closeSensePx) {
+        if (outByHearing) *outByHearing = true;
+        return true;
+    }
+
+    return false;
+}
+
 GridPos Monster::pickSearchTile(const Maze& maze, const LevelConfig& cfg, GridPos playerCell, GridPos monsterCell) const {
     auto& rng = getMonsterRng();
     std::vector<GridPos> ringCandidates;
@@ -199,6 +254,7 @@ MonsterUpdateEvents Monster::update(
     const Maze& maze,
     const LevelConfig& cfg,
     Vector2 playerPos,
+    bool playerSprinting,
     float tileSize,
     const ActiveLure& lure,
     float dt
@@ -225,8 +281,12 @@ MonsterUpdateEvents Monster::update(
 
     float maxLosPx = cfg.losRangeTiles * tileSize;
     float breakRadiusPx = cfg.chaseBreakRadiusTiles * tileSize;
-    bool hasLos = checkLineOfSight(maze, pos_, playerPos, tileSize, maxLosPx);
-    events.hasLos = hasLos;
+
+    bool byHearing = false;
+    bool detected = canDetectPlayer(maze, pos_, facing_, playerPos, playerSprinting, tileSize, cfg, &byHearing);
+    bool unobstructedLos = checkLineOfSight(maze, pos_, playerPos, tileSize, maxLosPx);
+    events.hasLos = detected;
+    events.heardSprint = byHearing && playerSprinting;
 
     MonsterState prevState = state_;
     bool holdAtLure = false;
@@ -245,10 +305,20 @@ MonsterUpdateEvents Monster::update(
             lastPathGoal_ = lure.cell;
         }
     }
-    // Priority 2a: LINE OF SIGHT (CHASE) — stays in chase until LOS breaks AND player leaves break radius.
-    else if (hasLos || (prevState == MonsterState::CHASE && distToPlayer <= breakRadiusPx)) {
+    // Priority 2a: LINE OF SIGHT (CHASE):
+    //   - Enter chase only when detected (in forward vision cone OR too close / sprinting loudly behind).
+    //   - Once chasing, maintain chase until BOTH unobstructed LOS breaks AND player leaves break radius.
+    else if (detected || (prevState == MonsterState::CHASE && (unobstructedLos || distToPlayer <= breakRadiusPx))) {
         if (prevState != MonsterState::CHASE) {
             events.enteredChase = true;
+            // Immediately turn toward the player when startled from behind or spotting them.
+            float pdx = playerPos.x - pos_.x;
+            float pdy = playerPos.y - pos_.y;
+            if (std::abs(pdx) >= std::abs(pdy)) {
+                facing_ = (pdx >= 0.0f) ? MonsterFacing::RIGHT : MonsterFacing::LEFT;
+            } else {
+                facing_ = (pdy >= 0.0f) ? MonsterFacing::DOWN : MonsterFacing::UP;
+            }
         }
         state_ = MonsterState::CHASE;
         targetCell_ = playerCell;
