@@ -10,11 +10,13 @@ struct LevelConfig {
     int lureCount = 3;
     float timeLimitSec = 65.0f;
 
-    float monsterSearchSpeed = 105.0f;
-    float monsterInvestigateSpeed = 140.0f;
-    float monsterChaseSpeed = 185.0f;
+    float monsterSearchSpeed = 75.0f;
+    float monsterInvestigateSpeed = 100.0f;
+    float monsterChaseSpeed = 135.0f;
     float losRangeTiles = 7.5f;
     float chaseBreakRadiusTiles = 5.5f;
+    float searchMinRadiusTiles = 5.0f;
+    float searchMaxRadiusTiles = 12.0f;
 };
 
 constexpr int MAX_LEVELS = 10;
@@ -47,5 +49,10 @@ inline LevelConfig getLevelConfig(int level) {
 
     cfg.losRangeTiles = 7.5f + static_cast<float>(lvl - 1) * 0.25f;
     cfg.chaseBreakRadiusTiles = 5.5f + static_cast<float>(lvl - 1) * 0.22f;
+
+    // BFS search ring tightens every level so the stalker zeroes in closer as mazes grow:
+    //   Level 1: 5..12 tiles  ->  Level 5: 3..8 tiles  ->  Level 10: 1..3 tiles (never exact tile 0)
+    cfg.searchMaxRadiusTiles = static_cast<float>(13 - lvl);
+    cfg.searchMinRadiusTiles = static_cast<float>(std::max(1, (11 - lvl) / 2));
     return cfg;
 }

@@ -86,6 +86,6 @@ private:
     bool hasSearchTarget_ = false;
     GridPos searchCell_{1, 1};
 
-    GridPos pickSearchTile(const Maze& maze, GridPos playerCell, GridPos monsterCell) const;
+    GridPos pickSearchTile(const Maze& maze, const LevelConfig& cfg, GridPos playerCell, GridPos monsterCell) const;
     void ensurePath(const Maze& maze, GridPos monsterCell, GridPos goalCell);
 };

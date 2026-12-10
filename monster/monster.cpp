@@ -145,7 +145,7 @@ bool Monster::checkLineOfSight(const Maze& maze, Vector2 from, Vector2 to, float
     return true;
 }
 
-GridPos Monster::pickSearchTile(const Maze& maze, GridPos playerCell, GridPos monsterCell) const {
+GridPos Monster::pickSearchTile(const Maze& maze, const LevelConfig& cfg, GridPos playerCell, GridPos monsterCell) const {
     auto& rng = getMonsterRng();
     std::vector<GridPos> ringCandidates;
     std::vector<GridPos> fallbackCandidates;
@@ -153,17 +153,23 @@ GridPos Monster::pickSearchTile(const Maze& maze, GridPos playerCell, GridPos mo
     int rows = maze.getRows();
     int cols = maze.getCols();
 
+    float minR = cfg.searchMinRadiusTiles;
+    float maxR = cfg.searchMaxRadiusTiles;
+
     for (int r = 1; r < rows - 1; ++r) {
         for (int c = 1; c < cols - 1; ++c) {
             if (!maze.isWalkable(r, c, false)) continue;
             GridPos p{r, c};
             if (p == playerCell || p == monsterCell) continue;
 
-            int dPlayer = std::abs(r - playerCell.row) + std::abs(c - playerCell.col);
-            // Fair general radius around the player (4..10 tiles away, never the exact player tile).
-            if (dPlayer >= 4 && dPlayer <= 10) {
+            float dPlayer = std::hypot(
+                static_cast<float>(r - playerCell.row),
+                static_cast<float>(c - playerCell.col)
+            );
+            // Fair tightening ring around the player (never the player's exact tile).
+            if (dPlayer >= minR && dPlayer <= maxR) {
                 ringCandidates.push_back(p);
-            } else if (dPlayer >= 2) {
+            } else if (dPlayer >= 1.0f && dPlayer <= maxR + 3.0f) {
                 fallbackCandidates.push_back(p);
             }
         }
@@ -266,8 +272,14 @@ MonsterUpdateEvents Monster::update(
     if (state_ == MonsterState::SEARCHING) {
         Vector2 searchPos = gridToCenter(searchCell_, tileSize);
         bool reachedSearch = hasSearchTarget_ && (std::hypot(searchPos.x - pos_.x, searchPos.y - pos_.y) <= 8.0f);
-        if (!hasSearchTarget_ || reachedSearch || !maze.isWalkable(searchCell_.row, searchCell_.col, false)) {
-            searchCell_ = pickSearchTile(maze, playerCell, monsterCell);
+        float searchDistFromPlayer = std::hypot(
+            static_cast<float>(searchCell_.row - playerCell.row),
+            static_cast<float>(searchCell_.col - playerCell.col)
+        );
+        // Re-pick if reached, invalid, or player moved far beyond the current search ring.
+        bool staleSearch = hasSearchTarget_ && (searchDistFromPlayer > cfg.searchMaxRadiusTiles + 2.5f);
+        if (!hasSearchTarget_ || reachedSearch || staleSearch || !maze.isWalkable(searchCell_.row, searchCell_.col, false)) {
+            searchCell_ = pickSearchTile(maze, cfg, playerCell, monsterCell);
             hasSearchTarget_ = true;
         }
         targetCell_ = searchCell_;

@@ -6,7 +6,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <random>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -65,6 +67,11 @@ struct GameTextures {
     Texture2D floor{};
     Texture2D chest{};
     Texture2D exit{};
+    Texture2D torchSheet{};
+    Texture2D bloodStain{};
+    Texture2D bones{};
+    Texture2D cobweb{};
+    Texture2D chains{};
     Texture2D playerSheet{};
     Texture2D playerRunSheet{};
     Texture2D monsterSheet{};
@@ -77,6 +84,7 @@ struct GameTextures {
 struct GameAudio {
     std::array<Sound, 3> walkSteps{};
     std::array<Sound, 3> runSteps{};
+    std::array<Sound, 3> monsterSteps{};
     Sound exhaustedSfx{};
     Sound wallBump{};
     Sound doorLocked{};
@@ -85,13 +93,50 @@ struct GameAudio {
     Sound exitEscape{};
     Sound lureActive{};
     Sound chaseSting{};
-    Sound monsterStep{};
     Sound heartbeat{};
     Sound jumpscare{};
     Sound levelClear{};
     Sound timerTick{};
     Music ambience{};
     bool muted = false;
+};
+
+struct TorchProp {
+    int row = 0;
+    int col = 0;
+    float phase = 0.0f;
+};
+
+enum class FloorDecalKind {
+    BLOOD,
+    BONES,
+    PUDDLE,
+    CRACK
+};
+
+struct FloorDecal {
+    int row = 0;
+    int col = 0;
+    FloorDecalKind kind = FloorDecalKind::BLOOD;
+    float rotation = 0.0f;
+    float scale = 0.7f;
+    float offsetX = 0.0f;
+    float offsetY = 0.0f;
+    unsigned char alpha = 210;
+    bool flipX = false;
+};
+
+struct CobwebProp {
+    int row = 0;
+    int col = 0;
+    int corner = 0; // 0=TL, 1=TR, 2=BR, 3=BL
+};
+
+struct MazeDecor {
+    std::vector<TorchProp> torches;
+    std::vector<GridPos> chains;
+    std::vector<FloorDecal> floorDecals;
+    std::vector<CobwebProp> cobwebs;
 };
 
 struct CollisionResult {
@@ -344,6 +389,131 @@ void drawRoundedLinesCompat(Rectangle rec, float roundness, int segments, float 
 #endif
 }
 
+void setSoundPanCompat(Sound s, float panLeftToRight) {
+    float p = std::clamp(panLeftToRight, -1.0f, 1.0f);
+#if defined(RAYLIB_VERSION_MAJOR) && (RAYLIB_VERSION_MAJOR >= 6)
+    SetSoundPan(s, p);
+#else
+    // raylib 5.x uses 0.5 = center, 1.0 = left, 0.0 = right.
+    SetSoundPan(s, 0.5f - p * 0.5f);
+#endif
+}
+
+MazeDecor generateMazeDecor(const Maze& maze) {
+    MazeDecor decor;
+    static std::random_device rd;
+    static std::mt19937 rng(rd());
+    std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+
+    int rows = maze.getRows();
+    int cols = maze.getCols();
+    GridPos start = maze.getStart();
+    GridPos mSpawn = maze.getMonsterSpawn();
+
+    // 1. Place animated flickering wall torches & iron shackles along north-facing walls.
+    std::vector<GridPos> northWalls;
+    for (int r = 0; r < rows - 1; ++r) {
+        for (int c = 1; c < cols - 1; ++c) {
+            if (maze.at(r, c) == Cell::WALL && maze.at(r + 1, c) == Cell::FLOOR) {
+                northWalls.push_back({r, c});
+            }
+        }
+    }
+    std::shuffle(northWalls.begin(), northWalls.end(), rng);
+
+    for (const auto& w : northWalls) {
+        bool nearTorch = false;
+        for (const auto& t : decor.torches) {
+            if (std::abs(w.row - t.row) + std::abs(w.col - t.col) < 5) {
+                nearTorch = true;
+                break;
+            }
+        }
+        if (!nearTorch && u01(rng) < 0.42f) {
+            decor.torches.push_back({w.row, w.col, u01(rng) * 10.0f});
+        } else if (u01(rng) < 0.14f) {
+            decor.chains.push_back(w);
+        }
+    }
+
+    // 2. Floor decals (blood stains, skulls & bones, damp puddles, cracks) & corner cobwebs.
+    for (int r = 1; r < rows - 1; ++r) {
+        for (int c = 1; c < cols - 1; ++c) {
+            Cell cell = maze.at(r, c);
+            if (cell != Cell::FLOOR) continue;
+
+            bool wallN = (maze.at(r - 1, c) == Cell::WALL);
+            bool wallS = (maze.at(r + 1, c) == Cell::WALL);
+            bool wallW = (maze.at(r, c - 1) == Cell::WALL);
+            bool wallE = (maze.at(r, c + 1) == Cell::WALL);
+            int wallCount = (wallN ? 1 : 0) + (wallS ? 1 : 0) + (wallW ? 1 : 0) + (wallE ? 1 : 0);
+
+            // Corner cobwebs tucked cleanly into inner wall-wall corners.
+            if (wallN && wallW && u01(rng) < 0.34f) decor.cobwebs.push_back({r, c, 0});
+            if (wallN && wallE && u01(rng) < 0.34f) decor.cobwebs.push_back({r, c, 1});
+            if (wallS && wallE && u01(rng) < 0.34f) decor.cobwebs.push_back({r, c, 2});
+            if (wallS && wallW && u01(rng) < 0.34f) decor.cobwebs.push_back({r, c, 3});
+
+            GridPos pos{r, c};
+            if (pos == start || pos == mSpawn) continue;
+
+            float roll = u01(rng);
+            // Higher chance of gruesome blood stains or bones in dead ends.
+            float bloodChance = (wallCount >= 3) ? 0.28f : 0.12f;
+            float bonesChance = (wallCount >= 3) ? 0.22f : 0.06f;
+
+            if (roll < bloodChance) {
+                FloorDecal d;
+                d.row = r;
+                d.col = c;
+                d.kind = FloorDecalKind::BLOOD;
+                d.rotation = static_cast<float>(static_cast<int>(u01(rng) * 4) * 90);
+                d.scale = 0.54f + u01(rng) * 0.34f;
+                d.offsetX = (u01(rng) - 0.5f) * 14.0f;
+                d.offsetY = (u01(rng) - 0.5f) * 14.0f;
+                d.alpha = static_cast<unsigned char>(175 + u01(rng) * 55);
+                d.flipX = (u01(rng) < 0.5f);
+                decor.floorDecals.push_back(d);
+            } else if (roll < bloodChance + bonesChance) {
+                FloorDecal d;
+                d.row = r;
+                d.col = c;
+                d.kind = FloorDecalKind::BONES;
+                d.rotation = 0.0f;
+                d.scale = 0.48f + u01(rng) * 0.20f;
+                d.offsetX = (u01(rng) - 0.5f) * 14.0f;
+                d.offsetY = (u01(rng) - 0.5f) * 12.0f;
+                d.alpha = static_cast<unsigned char>(215 + u01(rng) * 35);
+                d.flipX = (u01(rng) < 0.5f);
+                decor.floorDecals.push_back(d);
+            } else if (roll < bloodChance + bonesChance + 0.09f) {
+                FloorDecal d;
+                d.row = r;
+                d.col = c;
+                d.kind = FloorDecalKind::PUDDLE;
+                d.scale = 0.45f + u01(rng) * 0.35f;
+                d.offsetX = (u01(rng) - 0.5f) * 16.0f;
+                d.offsetY = (u01(rng) - 0.5f) * 16.0f;
+                d.alpha = static_cast<unsigned char>(85 + u01(rng) * 45);
+                decor.floorDecals.push_back(d);
+            } else if (roll < bloodChance + bonesChance + 0.18f) {
+                FloorDecal d;
+                d.row = r;
+                d.col = c;
+                d.kind = FloorDecalKind::CRACK;
+                d.rotation = static_cast<float>(static_cast<int>(u01(rng) * 4) * 90);
+                d.scale = 0.6f + u01(rng) * 0.3f;
+                d.offsetX = (u01(rng) - 0.5f) * 12.0f;
+                d.offsetY = (u01(rng) - 0.5f) * 12.0f;
+                d.alpha = 140;
+                decor.floorDecals.push_back(d);
+            }
+        }
+    }
+
+    return decor;
+}
+
 void playFootstep(GameAudio& audio, int& stepCounter, bool sprinting) {
     auto& bank = sprinting ? audio.runSteps : audio.walkSteps;
     int idx = stepCounter % static_cast<int>(bank.size());
@@ -418,8 +588,10 @@ int main() {
     audio.chaseSting = loadSfx("assets/sfx/chase_sting.wav");
     SetSoundVolume(audio.chaseSting, 0.78f);
 
-    audio.monsterStep = loadSfx("assets/sfx/monster_step.wav");
-    SetSoundVolume(audio.monsterStep, 0.70f);
+    audio.monsterSteps[0] = loadSfx("assets/sfx/monster_step_1.wav");
+    audio.monsterSteps[1] = loadSfx("assets/sfx/monster_step_2.wav");
+    audio.monsterSteps[2] = loadSfx("assets/sfx/monster_step_3.wav");
+    for (auto& s : audio.monsterSteps) SetSoundVolume(s, 0.85f);
 
     audio.heartbeat = loadSfx("assets/sfx/heartbeat.wav");
     SetSoundVolume(audio.heartbeat, 0.65f);
@@ -444,6 +616,11 @@ int main() {
     textures.floor = loadSprite("maze/assets/floor.png");
     textures.chest = loadSprite("maze/assets/chest.png");
     textures.exit = loadSprite("maze/assets/exit.png");
+    textures.torchSheet = loadSprite("maze/assets/torch_sheet.png");
+    textures.bloodStain = loadSprite("maze/assets/blood_stain.png");
+    textures.bones = loadSprite("maze/assets/bones.png");
+    textures.cobweb = loadSprite("maze/assets/cobweb.png");
+    textures.chains = loadSprite("maze/assets/chains.png");
     textures.playerSheet = loadSprite("assets/player_sheet.png");
     textures.playerRunSheet = loadSprite("assets/player_run_sheet.png");
     textures.monsterSheet = loadSprite("monster/assets/monster_sheet.png");
@@ -455,6 +632,7 @@ int main() {
     int currentLevel = 1;
     LevelConfig levelCfg = getLevelConfig(currentLevel);
     Maze maze(levelCfg.rows, levelCfg.cols);
+    MazeDecor decor;
     Player player;
     Monster monster;
     ActiveLure activeLure{};
@@ -466,6 +644,7 @@ int main() {
     float timeRemaining = levelCfg.timeLimitSec;
     int lastWholeSecond = static_cast<int>(std::ceil(timeRemaining));
     int stepCounter = 0;
+    int monsterStepCounter = 0;
 
     bool timeExpired = false;
     float jumpscareTimer = 0.0f;
@@ -505,6 +684,7 @@ int main() {
         levelCfg = getLevelConfig(currentLevel);
         maze = Maze(levelCfg.rows, levelCfg.cols);
         maze.generate(levelCfg.chestCount);
+        decor = generateMazeDecor(maze);
 
         player.pos = cellCenter(maze.getStart());
         player.facing = Facing::DOWN;
@@ -576,6 +756,17 @@ int main() {
             debugMode = !debugMode;
             draggingSpeedSlider = false;
             snapCamera = true;
+        }
+        // In Debug Mode, number keys 1-9 (and 0 for Level 10) jump directly to that level.
+        if (debugMode) {
+            for (int k = 1; k <= 9; ++k) {
+                if (IsKeyPressed(KEY_ZERO + k)) {
+                    loadLevel(k);
+                }
+            }
+            if (IsKeyPressed(KEY_ZERO)) {
+                loadLevel(10);
+            }
         }
         if (IsKeyPressed(KEY_L)) {
             lanternEnabled = !lanternEnabled;
@@ -820,11 +1011,17 @@ int main() {
                         PlaySound(audio.chaseSting);
                     }
                     float distTiles = std::hypot(monster.getPos().x - player.pos.x, monster.getPos().y - player.pos.y) / TILE_SIZE;
-                    if (mEvents.stepped && distTiles < 12.0f) {
-                        float falloff = std::pow(std::clamp(1.0f - distTiles / 12.0f, 0.0f, 1.0f), 1.45f);
-                        SetSoundVolume(audio.monsterStep, 0.78f * falloff);
-                        SetSoundPitch(audio.monsterStep, 0.90f + static_cast<float>(GetRandomValue(0, 18)) * 0.01f);
-                        PlaySound(audio.monsterStep);
+                    if (mEvents.stepped && distTiles < 13.5f) {
+                        int mIdx = monsterStepCounter % static_cast<int>(audio.monsterSteps.size());
+                        ++monsterStepCounter;
+                        float proximity = std::clamp(1.0f - distTiles / 13.5f, 0.0f, 1.0f);
+                        float vol = 0.14f + 0.84f * std::pow(proximity, 1.15f);
+                        float pan = std::clamp((monster.getPos().x - player.pos.x) / (TILE_SIZE * 7.0f), -0.85f, 0.85f);
+                        Sound& ms = audio.monsterSteps[mIdx];
+                        SetSoundVolume(ms, vol);
+                        setSoundPanCompat(ms, pan);
+                        SetSoundPitch(ms, 0.92f + static_cast<float>(GetRandomValue(0, 14)) * 0.01f);
+                        PlaySound(ms);
                     }
 
                     // Proximity heartbeat when monster is close or chasing.
@@ -864,23 +1061,30 @@ int main() {
         float innerX = debugPanel.x + 18.0f * uiScale;
         float innerW = debugPanel.width - 36.0f * uiScale;
 
-        float btnGap = 10.0f * uiScale;
+        float btnGap = 8.0f * uiScale;
         float halfBtnW = (innerW - btnGap) * 0.5f;
 
-        Rectangle prevLvlBtn{innerX, debugPanel.y + 84.0f * uiScale, halfBtnW, 34.0f * uiScale};
-        Rectangle nextLvlBtn{innerX + halfBtnW + btnGap, debugPanel.y + 84.0f * uiScale, halfBtnW, 34.0f * uiScale};
+        Rectangle prevLvlBtn{innerX, debugPanel.y + 78.0f * uiScale, halfBtnW, 30.0f * uiScale};
+        Rectangle nextLvlBtn{innerX + halfBtnW + btnGap, debugPanel.y + 78.0f * uiScale, halfBtnW, 30.0f * uiScale};
 
-        Rectangle speedTrack{innerX, prevLvlBtn.y + prevLvlBtn.height + 42.0f * uiScale, innerW, 10.0f * uiScale};
+        // Direct 2x5 level jump grid (Levels 1..10).
+        float gridTopY = prevLvlBtn.y + prevLvlBtn.height + 24.0f * uiScale;
+        float cellGap = 6.0f * uiScale;
+        float lvlBtnW = (innerW - cellGap * 4.0f) / 5.0f;
+        float lvlBtnH = 26.0f * uiScale;
+        float gridBottomY = gridTopY + lvlBtnH * 2.0f + cellGap;
+
+        Rectangle speedTrack{innerX, gridBottomY + 34.0f * uiScale, innerW, 10.0f * uiScale};
         Rectangle speedHitbox{
             speedTrack.x - 10.0f * uiScale,
             speedTrack.y - 14.0f * uiScale,
             speedTrack.width + 20.0f * uiScale,
             speedTrack.height + 28.0f * uiScale
         };
-        Rectangle resetSpeedBtn{innerX, speedTrack.y + 22.0f * uiScale, innerW, 32.0f * uiScale};
-        Rectangle regenBtn{innerX, resetSpeedBtn.y + resetSpeedBtn.height + 12.0f * uiScale, innerW, 36.0f * uiScale};
-        Rectangle alertBtn{innerX, regenBtn.y + regenBtn.height + 10.0f * uiScale, innerW, 36.0f * uiScale};
-        Rectangle timerBtn{innerX, alertBtn.y + alertBtn.height + 10.0f * uiScale, innerW, 34.0f * uiScale};
+        Rectangle resetSpeedBtn{innerX, speedTrack.y + 20.0f * uiScale, innerW, 28.0f * uiScale};
+        Rectangle regenBtn{innerX, resetSpeedBtn.y + resetSpeedBtn.height + 8.0f * uiScale, innerW, 32.0f * uiScale};
+        Rectangle alertBtn{innerX, regenBtn.y + regenBtn.height + 8.0f * uiScale, innerW, 32.0f * uiScale};
+        Rectangle timerBtn{innerX, alertBtn.y + alertBtn.height + 8.0f * uiScale, innerW, 30.0f * uiScale};
 
         if (debugMode) {
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mousePos, speedHitbox)) {
@@ -958,7 +1162,7 @@ int main() {
 
         BeginMode2D(camera);
 
-        // 1. Maze tiles.
+        // 1. Maze tiles + architectural drop shadows under north walls.
         for (int r = startRow; r <= endRow; ++r) {
             for (int c = startCol; c <= endCol; ++c) {
                 Cell cell = maze.at(r, c);
@@ -968,9 +1172,17 @@ int main() {
                         break;
                     case Cell::FLOOR:
                         drawTile(textures.floor, r, c);
+                        if (maze.at(r - 1, c) == Cell::WALL) {
+                            DrawRectangle(static_cast<int>(c * TILE_SIZE), static_cast<int>(r * TILE_SIZE),
+                                          static_cast<int>(TILE_SIZE), 9, Color{0, 0, 0, 82});
+                        }
                         break;
                     case Cell::CHEST:
                         drawTile(textures.floor, r, c);
+                        if (maze.at(r - 1, c) == Cell::WALL) {
+                            DrawRectangle(static_cast<int>(c * TILE_SIZE), static_cast<int>(r * TILE_SIZE),
+                                          static_cast<int>(TILE_SIZE), 9, Color{0, 0, 0, 82});
+                        }
                         drawTile(textures.chest, r, c, WHITE, 0.80f);
                         break;
                     case Cell::EXIT: {
@@ -990,6 +1202,88 @@ int main() {
                     }
                 }
             }
+        }
+
+        // 1b. Floor horror decals (blood stains, skulls & bones, damp puddles, cracks) & corner cobwebs.
+        for (const auto& d : decor.floorDecals) {
+            if (d.row < startRow || d.row > endRow || d.col < startCol || d.col > endCol) continue;
+            Vector2 center = cellCenter({d.row, d.col});
+            center.x += d.offsetX;
+            center.y += d.offsetY;
+
+            if (d.kind == FloorDecalKind::BLOOD) {
+                float sz = TILE_SIZE * d.scale;
+                float sw = d.flipX ? -static_cast<float>(textures.bloodStain.width) : static_cast<float>(textures.bloodStain.width);
+                Rectangle src{0, 0, sw, static_cast<float>(textures.bloodStain.height)};
+                Rectangle dst{center.x, center.y, sz, sz};
+                DrawTexturePro(textures.bloodStain, src, dst, {sz * 0.5f, sz * 0.5f}, d.rotation, Color{210, 175, 175, d.alpha});
+            } else if (d.kind == FloorDecalKind::BONES) {
+                float sz = TILE_SIZE * d.scale;
+                float sw = d.flipX ? -static_cast<float>(textures.bones.width) : static_cast<float>(textures.bones.width);
+                Rectangle src{0, 0, sw, static_cast<float>(textures.bones.height)};
+                Rectangle dst{center.x, center.y, sz, sz};
+                DrawTexturePro(textures.bones, src, dst, {sz * 0.5f, sz * 0.5f}, 0.0f, Color{205, 195, 180, d.alpha});
+            } else if (d.kind == FloorDecalKind::PUDDLE) {
+                float rx = 14.0f * d.scale;
+                float ry = 9.0f * d.scale;
+                DrawEllipse(static_cast<int>(center.x), static_cast<int>(center.y), rx, ry, Color{14, 18, 28, d.alpha});
+                DrawEllipse(static_cast<int>(center.x - rx * 0.25f), static_cast<int>(center.y - ry * 0.2f), rx * 0.35f, ry * 0.25f, Color{58, 72, 92, static_cast<unsigned char>(d.alpha / 2)});
+            } else if (d.kind == FloorDecalKind::CRACK) {
+                float len = 14.0f * d.scale;
+                Color cCol{8, 7, 12, d.alpha};
+                DrawLineEx({center.x - len, center.y - len * 0.4f}, {center.x - len * 0.1f, center.y + len * 0.2f}, 2.0f, cCol);
+                DrawLineEx({center.x - len * 0.1f, center.y + len * 0.2f}, {center.x + len * 0.8f, center.y - len * 0.2f}, 1.8f, cCol);
+                DrawLineEx({center.x - len * 0.1f, center.y + len * 0.2f}, {center.x + len * 0.3f, center.y + len * 0.8f}, 1.5f, cCol);
+            }
+        }
+
+        for (const auto& w : decor.cobwebs) {
+            if (w.row < startRow || w.row > endRow || w.col < startCol || w.col > endCol) continue;
+            float sz = TILE_SIZE * 0.62f;
+            float wx = w.col * TILE_SIZE;
+            float wy = w.row * TILE_SIZE;
+            float sw = static_cast<float>(textures.cobweb.width);
+            float sh = static_cast<float>(textures.cobweb.height);
+            Rectangle src{0, 0, sw, sh};
+            Rectangle dst{wx, wy, sz, sz};
+            if (w.corner == 1) { src.width = -sw; dst.x = wx + TILE_SIZE - sz; }
+            else if (w.corner == 2) { src.width = -sw; src.height = -sh; dst.x = wx + TILE_SIZE - sz; dst.y = wy + TILE_SIZE - sz; }
+            else if (w.corner == 3) { src.height = -sh; dst.y = wy + TILE_SIZE - sz; }
+            DrawTexturePro(textures.cobweb, src, dst, {0, 0}, 0.0f, Color{190, 195, 205, 145});
+        }
+
+        // 1c. Hanging wall chains & animated flickering wall torches with warm light pools.
+        for (const auto& ch : decor.chains) {
+            if (ch.row < startRow || ch.row > endRow || ch.col < startCol || ch.col > endCol) continue;
+            drawTile(textures.chains, ch.row, ch.col, Color{195, 190, 200, 215}, 0.78f);
+        }
+
+        for (const auto& t : decor.torches) {
+            if (t.row < startRow - 2 || t.row > endRow + 2 || t.col < startCol - 2 || t.col > endCol + 2) continue;
+            float flick = 0.90f + 0.10f * std::sin(timeSec * 12.0f + t.phase) + 0.05f * std::cos(timeSec * 21.0f + t.phase * 1.7f);
+            Vector2 wallCenter = cellCenter({t.row, t.col});
+            Vector2 lightPos{wallCenter.x, wallCenter.y + TILE_SIZE * 0.45f};
+
+            // Warm flickering firelight pool spilling onto the corridor floor below.
+            drawCircleGradientCompat(
+                lightPos,
+                TILE_SIZE * 1.85f * flick,
+                Color{255, 145, 48, static_cast<unsigned char>(58 * flick)},
+                BLANK
+            );
+
+            int frame = static_cast<int>(timeSec * 9.0f + t.phase) % 4;
+            float fw = static_cast<float>(textures.torchSheet.width) / 4.0f;
+            float fh = static_cast<float>(textures.torchSheet.height);
+            Rectangle src{frame * fw, 0.0f, fw, fh};
+            float drawSz = TILE_SIZE * 0.80f;
+            Rectangle dst{
+                wallCenter.x - drawSz * 0.5f,
+                wallCenter.y - drawSz * 0.45f,
+                drawSz,
+                drawSz
+            };
+            DrawTexturePro(textures.torchSheet, src, dst, {0, 0}, 0.0f, WHITE);
         }
 
         // 2. Active Spacebar Lure with pulsing sound wave rings.
@@ -1149,21 +1443,41 @@ int main() {
             Vector2 goalPt = cellCenter(monster.getTargetCell());
             DrawCircle(static_cast<int>(goalPt.x), static_cast<int>(goalPt.y), 8.0f, pathCol);
 
-            // Monster LOS ray & chase-break radius.
+            // Monster BFS Search Ring (centered on player — tightens each level!).
+            DrawCircleLines(
+                static_cast<int>(player.pos.x),
+                static_cast<int>(player.pos.y),
+                levelCfg.searchMaxRadiusTiles * TILE_SIZE,
+                Color{180, 125, 255, 175}
+            );
+            DrawCircleLines(
+                static_cast<int>(player.pos.x),
+                static_cast<int>(player.pos.y),
+                levelCfg.searchMinRadiusTiles * TILE_SIZE,
+                Color{180, 125, 255, 95}
+            );
+
+            // Monster LOS Sight Radius & Chase-Break Radius (centered on monster).
+            DrawCircleLines(
+                static_cast<int>(monster.getPos().x),
+                static_cast<int>(monster.getPos().y),
+                levelCfg.losRangeTiles * TILE_SIZE,
+                Color{255, 200, 75, 115}
+            );
+            DrawCircleLines(
+                static_cast<int>(monster.getPos().x),
+                static_cast<int>(monster.getPos().y),
+                levelCfg.chaseBreakRadiusTiles * TILE_SIZE,
+                monster.getState() == MonsterState::CHASE ? Color{255, 70, 80, 210} : Color{255, 85, 90, 95}
+            );
+
+            // Monster LOS ray.
             DrawLineEx(
                 monster.getPos(),
                 player.pos,
                 2.5f,
                 monsterHasLos ? Color{255, 70, 70, 220} : Color{150, 150, 170, 95}
             );
-            if (monster.getState() == MonsterState::CHASE) {
-                DrawCircleLines(
-                    static_cast<int>(monster.getPos().x),
-                    static_cast<int>(monster.getPos().y),
-                    levelCfg.chaseBreakRadiusTiles * TILE_SIZE,
-                    Color{255, 85, 85, 130}
-                );
-            }
 
             // Player hitbox.
             DrawRectangleLinesEx(
@@ -1217,115 +1531,314 @@ int main() {
             }
         }
 
-        // 7. HUD / Debug Sidebar.
+        // 7. Spread-out Graphical Horror HUD / Debug Sidebar.
         if (phase != GamePhase::JUMPSCARE) {
             if (!debugMode) {
-                // Top-left HUD Panel.
-                const char* lvlText = TextFormat("LVL %d/%d", currentLevel, MAX_LEVELS);
-                const char* keyText = (maze.getTotalChests() == 0)
-                    ? "   |   KEYS: NONE"
-                    : TextFormat("   |   KEYS: %d/%d", keysCollected, maze.getTotalChests());
-                const char* exitStatus = exitUnlocked ? "   |   EXIT: OPEN" : "   |   EXIT: LOCKED";
-                const char* staminaLabel = player.exhausted ? "EXHAUSTED" : "STAMINA";
-                const char* lureText = activeLure.active
-                    ? TextFormat("LURES: %d   [ACTIVE: %.1fs]", luresRemaining, std::max(0.0f, activeLure.timer))
-                    : TextFormat("LURES: %d   (SPACE to drop 5s decoy)", luresRemaining);
-                const char* hintText = audio.muted
-                    ? "Arrows: Move | Shift: Run | Space: Lure | M: Unmute | Ctrl+D: Debug"
-                    : "Arrows: Move | Shift: Run | Space: Lure | M: Mute | Ctrl+D: Debug";
+                float hudScale = std::min(uiScale, std::max(0.65f, static_cast<float>(viewW) / 1180.0f));
+                float pad = 18.0f * hudScale;
+                float innerPad = 12.0f * hudScale;
 
-                int titleFont = static_cast<int>(std::round(20.0f * uiScale));
-                int smallFont = static_cast<int>(std::round(13.0f * uiScale));
-                int hintFont  = static_cast<int>(std::round(13.0f * uiScale));
-                int pad       = static_cast<int>(std::round(16.0f * uiScale));
-                int innerPad  = static_cast<int>(std::round(13.0f * uiScale));
-                int barH      = static_cast<int>(std::round(11.0f * uiScale));
-                int gap       = static_cast<int>(std::round(7.0f * uiScale));
+                // --- (A) TOP-LEFT: Level Badge + Graphical Chest Icons + Graphical Exit Lock Icon ---
+                {
+                    int lvlFont = static_cast<int>(std::round(20.0f * hudScale));
+                    const char* lvlStr = TextFormat("LVL %d/%d", currentLevel, MAX_LEVELS);
+                    int lvlW = MeasureText(lvlStr, lvlFont);
 
-                int lvlW    = MeasureText(lvlText, titleFont);
-                int keyW    = MeasureText(keyText, titleFont);
-                int statusW = MeasureText(exitStatus, titleFont);
-                int lureW   = MeasureText(lureText, smallFont);
-                int hintW   = MeasureText(hintText, hintFont);
-                int boxW    = std::max({lvlW + keyW + statusW, lureW, hintW}) + innerPad * 2;
-                int boxH    = innerPad * 2 + titleFont + gap + std::max(smallFont, barH) + gap + smallFont + gap + hintFont;
+                    float iconSz = 30.0f * hudScale;
+                    float iconGap = 6.0f * hudScale;
+                    int totalChests = maze.getTotalChests();
+                    float chestsW = (totalChests > 0)
+                        ? (totalChests * iconSz + (totalChests - 1) * iconGap)
+                        : 0.0f;
+                    float dividerGap = 14.0f * hudScale;
+                    float lockAreaW = 36.0f * hudScale;
 
-                DrawRectangle(pad, pad, boxW, boxH, Color{10, 8, 15, 200});
-                DrawRectangleLinesEx(
-                    Rectangle{static_cast<float>(pad), static_cast<float>(pad), static_cast<float>(boxW), static_cast<float>(boxH)},
-                    std::max(1.0f, uiScale),
-                    exitUnlocked ? Color{70, 175, 145, 235} : Color{95, 40, 45, 225}
-                );
+                    float boxW = innerPad * 2 + lvlW + dividerGap + (totalChests > 0 ? chestsW + dividerGap : 0.0f) + lockAreaW;
+                    float boxH = std::max(static_cast<float>(lvlFont), iconSz) + innerPad * 2;
+                    Rectangle topLeft{pad, pad, boxW, boxH};
 
-                int x0 = pad + innerPad;
-                int y0 = pad + innerPad;
-                DrawText(lvlText, x0, y0, titleFont, Color{240, 120, 120, 255});
-                DrawText(keyText, x0 + lvlW, y0, titleFont, Color{230, 190, 120, 255});
-                DrawText(exitStatus, x0 + lvlW + keyW, y0, titleFont, exitUnlocked ? Color{115, 245, 200, 255} : Color{215, 85, 90, 255});
+                    DrawRectangleRounded(topLeft, 0.22f, 6, Color{10, 8, 16, 205});
+                    drawRoundedLinesCompat(
+                        topLeft, 0.22f, 6, std::max(1.2f, 1.4f * hudScale),
+                        exitUnlocked ? Color{70, 190, 155, 235} : Color{115, 42, 48, 225}
+                    );
 
-                // Stamina row.
-                int rowY = y0 + titleFont + gap;
-                int labelAreaW = MeasureText("EXHAUSTED", smallFont) + static_cast<int>(std::round(10.0f * uiScale));
-                float staminaFrac = std::clamp(player.stamina / MAX_STAMINA, 0.0f, 1.0f);
-                bool lowOrExhausted = player.exhausted || staminaFrac < 0.28f;
-                float warnPulse = 0.72f + 0.28f * std::sin(timeSec * 8.0f);
+                    float curX = topLeft.x + innerPad;
+                    float midY = topLeft.y + topLeft.height * 0.5f;
 
-                DrawText(
-                    staminaLabel, x0, rowY, smallFont,
-                    lowOrExhausted ? Color{static_cast<unsigned char>(235 * warnPulse), 75, 80, 255} : Color{205, 190, 165, 255}
-                );
+                    DrawText(lvlStr, static_cast<int>(curX), static_cast<int>(midY - lvlFont * 0.5f), lvlFont, Color{240, 125, 120, 255});
+                    curX += lvlW + dividerGap * 0.5f;
 
-                float barX = static_cast<float>(x0 + labelAreaW);
-                float barW = static_cast<float>(boxW - innerPad * 2 - labelAreaW);
-                Rectangle barBg{barX, static_cast<float>(rowY + 1), barW, static_cast<float>(barH)};
-                DrawRectangleRounded(barBg, 0.35f, 4, Color{28, 24, 38, 240});
-                if (staminaFrac > 0.001f) {
-                    Color fillCol = lowOrExhausted
-                        ? Color{215, 65, 70, 255}
-                        : (player.sprinting ? Color{245, 200, 115, 255} : Color{205, 160, 88, 255});
-                    DrawRectangleRounded(Rectangle{barX, barBg.y, barW * staminaFrac, barBg.height}, 0.35f, 4, fillCol);
+                    // Vertical separator.
+                    DrawLineEx({curX, topLeft.y + 8 * hudScale}, {curX, topLeft.y + boxH - 8 * hudScale}, std::max(1.0f, hudScale), Color{75, 50, 62, 190});
+                    curX += dividerGap * 0.5f;
+
+                    // Graphical Chest slots (bright gold-lit when collected, dimmed silhouette when remaining).
+                    if (totalChests > 0) {
+                        for (int i = 0; i < totalChests; ++i) {
+                            bool collected = (i < keysCollected);
+                            Rectangle slot{curX, midY - iconSz * 0.5f, iconSz, iconSz};
+                            DrawRectangleRounded(slot, 0.2f, 4, collected ? Color{52, 40, 22, 230} : Color{22, 18, 30, 210});
+                            drawRoundedLinesCompat(
+                                slot, 0.2f, 4, std::max(1.0f, hudScale),
+                                collected ? Color{245, 200, 95, 240} : Color{72, 58, 76, 175}
+                            );
+                            Rectangle src{0, 0, static_cast<float>(textures.chest.width), static_cast<float>(textures.chest.height)};
+                            float p = 3.0f * hudScale;
+                            Rectangle dst{slot.x + p, slot.y + p, slot.width - p * 2, slot.height - p * 2};
+                            DrawTexturePro(
+                                textures.chest, src, dst, {0, 0}, 0.0f,
+                                collected ? WHITE : Color{115, 100, 110, 105}
+                            );
+                            curX += iconSz + iconGap;
+                        }
+                        curX += (dividerGap - iconGap) * 0.5f;
+                        DrawLineEx({curX, topLeft.y + 8 * hudScale}, {curX, topLeft.y + boxH - 8 * hudScale}, std::max(1.0f, hudScale), Color{75, 50, 62, 190});
+                        curX += dividerGap * 0.5f;
+                    }
+
+                    // Graphical Padlock / Open Gate icon for Exit status.
+                    float lockCx = curX + lockAreaW * 0.5f;
+                    float lockCy = midY + 3.0f * hudScale;
+                    float bodyW = 18.0f * hudScale;
+                    float bodyH = 14.0f * hudScale;
+                    float shackleR = 6.5f * hudScale;
+                    if (exitUnlocked) {
+                        // Glowing open shackle (shifted up & tilted right).
+                        Color openCol{110, 245, 200, 255};
+                        DrawCircleLines(static_cast<int>(lockCx + 5.0f * hudScale), static_cast<int>(lockCy - bodyH * 0.65f), shackleR, openCol);
+                        DrawRectangleRounded(Rectangle{lockCx - bodyW * 0.5f, lockCy - bodyH * 0.45f, bodyW, bodyH}, 0.25f, 4, Color{35, 145, 120, 255});
+                        drawRoundedLinesCompat(Rectangle{lockCx - bodyW * 0.5f, lockCy - bodyH * 0.45f, bodyW, bodyH}, 0.25f, 4, std::max(1.0f, hudScale), openCol);
+                        DrawCircle(static_cast<int>(lockCx), static_cast<int>(lockCy + 1.0f * hudScale), 2.5f * hudScale, Color{15, 35, 32, 255});
+                    } else {
+                        // Sealed crimson padlock.
+                        Color lockCol{225, 85, 90, 255};
+                        DrawCircleLines(static_cast<int>(lockCx), static_cast<int>(lockCy - bodyH * 0.45f), shackleR, lockCol);
+                        DrawRectangleRounded(Rectangle{lockCx - bodyW * 0.5f, lockCy - bodyH * 0.45f, bodyW, bodyH}, 0.25f, 4, Color{130, 32, 40, 255});
+                        drawRoundedLinesCompat(Rectangle{lockCx - bodyW * 0.5f, lockCy - bodyH * 0.45f, bodyW, bodyH}, 0.25f, 4, std::max(1.0f, hudScale), lockCol);
+                        DrawCircle(static_cast<int>(lockCx), static_cast<int>(lockCy + 1.0f * hudScale), 2.5f * hudScale, Color{25, 10, 14, 255});
+                    }
                 }
-                if (player.exhausted) {
-                    float threshX = barX + barW * (EXHAUSTION_RECOVERY / MAX_STAMINA);
-                    DrawLineEx({threshX, barBg.y}, {threshX, barBg.y + barBg.height}, std::max(1.5f, uiScale), Color{245, 220, 220, 200});
+
+                // --- (B) TOP-RIGHT: Graphical Clock Icon + Countdown Timer + Thin Progress Bar ---
+                {
+                    int totalSec = std::max(0, static_cast<int>(std::ceil(timeRemaining)));
+                    const char* timerStr = TextFormat("%02d:%02d", totalSec / 60, totalSec % 60);
+                    int timerFont = static_cast<int>(std::round(26.0f * hudScale));
+                    int tw = MeasureText(timerStr, timerFont);
+
+                    float clockR = 12.0f * hudScale;
+                    float clockGap = 10.0f * hudScale;
+                    float barH = 5.0f * hudScale;
+                    float boxW = innerPad * 2 + clockR * 2 + clockGap + tw;
+                    float boxH = innerPad * 2 + timerFont + 6.0f * hudScale + barH;
+                    Rectangle topRight{static_cast<float>(viewW) - boxW - pad, pad, boxW, boxH};
+
+                    bool lowTime = (timeRemaining <= 15.0f);
+                    float tPulse = lowTime ? (0.65f + 0.35f * std::sin(timeSec * 10.0f)) : 1.0f;
+                    Color accent = lowTime
+                        ? Color{static_cast<unsigned char>(255 * tPulse), 75, 80, 255}
+                        : Color{235, 215, 185, 255};
+
+                    DrawRectangleRounded(topRight, 0.22f, 6, Color{10, 8, 16, 208});
+                    drawRoundedLinesCompat(topRight, 0.22f, 6, std::max(1.2f, 1.4f * hudScale), lowTime ? Color{235, 65, 70, 240} : Color{110, 46, 52, 225});
+
+                    // Graphical clock icon with moving hand.
+                    float cx = topRight.x + innerPad + clockR;
+                    float cy = topRight.y + innerPad + timerFont * 0.5f;
+                    DrawCircle(static_cast<int>(cx), static_cast<int>(cy), clockR, Color{22, 18, 30, 240});
+                    DrawCircleLines(static_cast<int>(cx), static_cast<int>(cy), clockR, accent);
+                    float handAngle = -1.5708f + (1.0f - std::clamp(timeRemaining / std::max(1.0f, levelCfg.timeLimitSec), 0.0f, 1.0f)) * 6.28318f;
+                    DrawLineEx({cx, cy}, {cx, cy - clockR * 0.58f}, std::max(1.5f, 1.6f * hudScale), accent);
+                    DrawLineEx({cx, cy}, {cx + std::cos(handAngle) * clockR * 0.72f, cy + std::sin(handAngle) * clockR * 0.72f}, std::max(1.5f, 1.6f * hudScale), lowTime ? Color{255, 80, 80, 255} : Color{235, 180, 95, 255});
+
+                    DrawText(timerStr, static_cast<int>(topRight.x + innerPad + clockR * 2 + clockGap), static_cast<int>(topRight.y + innerPad), timerFont, accent);
+
+                    // Thin timer bar underneath.
+                    float timeFrac = std::clamp(timeRemaining / std::max(1.0f, levelCfg.timeLimitSec), 0.0f, 1.0f);
+                    Rectangle tBarBg{topRight.x + innerPad, topRight.y + innerPad + timerFont + 5.0f * hudScale, boxW - innerPad * 2, barH};
+                    DrawRectangleRounded(tBarBg, 0.5f, 4, Color{28, 22, 36, 240});
+                    if (timeFrac > 0.001f) {
+                        DrawRectangleRounded(Rectangle{tBarBg.x, tBarBg.y, tBarBg.width * timeFrac, tBarBg.height}, 0.5f, 4, lowTime ? Color{235, 65, 70, 255} : Color{210, 165, 95, 255});
+                    }
                 }
-                drawRoundedLinesCompat(barBg, 0.35f, 4, std::max(1.0f, uiScale * 0.85f), Color{95, 78, 88, 210});
 
-                // Lure row.
-                int lureY = rowY + std::max(smallFont, barH) + gap;
-                DrawText(
-                    lureText, x0, lureY, smallFont,
-                    activeLure.active ? Color{140, 235, 250, 255} : Color{215, 205, 175, 255}
-                );
+                // --- (C) BOTTOM-LEFT: Dedicated Graphical Stamina Gauge ---
+                {
+                    float staminaFrac = std::clamp(player.stamina / MAX_STAMINA, 0.0f, 1.0f);
+                    bool lowOrExhausted = player.exhausted || staminaFrac < 0.28f;
+                    float warnPulse = 0.70f + 0.30f * std::sin(timeSec * 9.0f);
 
-                // Hint row.
-                int hintY = lureY + smallFont + gap;
-                DrawText(hintText, x0, hintY, hintFont, Color{175, 170, 190, 255});
+                    float boxW = 240.0f * hudScale;
+                    float boxH = 44.0f * hudScale;
+                    Rectangle stamBox{pad, static_cast<float>(viewH) - boxH - pad, boxW, boxH};
 
-                // Top-Right Countdown Timer Box.
-                int totalSec = std::max(0, static_cast<int>(std::ceil(timeRemaining)));
-                int mins = totalSec / 60;
-                int secs = totalSec % 60;
-                const char* timerStr = TextFormat("TIME  %02d:%02d", mins, secs);
-                int timerFont = static_cast<int>(std::round(24.0f * uiScale));
-                int tw = MeasureText(timerStr, timerFont);
-                int tBoxW = tw + innerPad * 2;
-                int tBoxH = timerFont + innerPad * 2;
-                int tx = viewW - tBoxW - pad;
-                int ty = pad;
-                bool lowTime = (timeRemaining <= 15.0f);
-                float tPulse = lowTime ? (0.65f + 0.35f * std::sin(timeSec * 10.0f)) : 1.0f;
+                    DrawRectangleRounded(stamBox, 0.25f, 6, Color{10, 8, 16, 205});
+                    drawRoundedLinesCompat(
+                        stamBox, 0.25f, 6, std::max(1.2f, 1.4f * hudScale),
+                        lowOrExhausted ? Color{220, 65, 70, 235} : Color{95, 75, 85, 215}
+                    );
 
-                DrawRectangle(tx, ty, tBoxW, tBoxH, Color{10, 8, 15, 205});
-                DrawRectangleLinesEx(
-                    Rectangle{static_cast<float>(tx), static_cast<float>(ty), static_cast<float>(tBoxW), static_cast<float>(tBoxH)},
-                    std::max(1.0f, uiScale),
-                    lowTime ? Color{235, 65, 70, 240} : Color{95, 40, 45, 225}
-                );
-                DrawText(
-                    timerStr, tx + innerPad, ty + innerPad, timerFont,
-                    lowTime ? Color{static_cast<unsigned char>(255 * tPulse), 85, 85, 255} : Color{235, 220, 195, 255}
-                );
+                    // Graphical lightning-bolt stamina icon.
+                    float ix = stamBox.x + 20.0f * hudScale;
+                    float iy = stamBox.y + boxH * 0.5f;
+                    Color boltCol = lowOrExhausted
+                        ? Color{static_cast<unsigned char>(240 * warnPulse), 70, 75, 255}
+                        : (player.sprinting ? Color{255, 225, 120, 255} : Color{220, 175, 95, 255});
+                    DrawTriangle(
+                        {ix + 3.0f * hudScale, iy - 11.0f * hudScale},
+                        {ix - 6.0f * hudScale, iy + 1.0f * hudScale},
+                        {ix + 1.0f * hudScale, iy + 1.0f * hudScale},
+                        boltCol
+                    );
+                    DrawTriangle(
+                        {ix - 1.0f * hudScale, iy - 1.0f * hudScale},
+                        {ix - 3.0f * hudScale, iy + 11.0f * hudScale},
+                        {ix + 6.0f * hudScale, iy - 1.0f * hudScale},
+                        boltCol
+                    );
+
+                    // Stamina bar fill.
+                    float barX = stamBox.x + 38.0f * hudScale;
+                    float barW = boxW - 50.0f * hudScale;
+                    float barH = 14.0f * hudScale;
+                    Rectangle barBg{barX, iy - barH * 0.5f, barW, barH};
+                    DrawRectangleRounded(barBg, 0.4f, 4, Color{26, 22, 36, 245});
+                    if (staminaFrac > 0.001f) {
+                        Color fillCol = lowOrExhausted
+                            ? Color{220, 65, 70, 255}
+                            : (player.sprinting ? Color{250, 205, 110, 255} : Color{205, 160, 88, 255});
+                        DrawRectangleRounded(Rectangle{barBg.x, barBg.y, barBg.width * staminaFrac, barBg.height}, 0.4f, 4, fillCol);
+                    }
+                    if (player.exhausted) {
+                        float threshX = barBg.x + barBg.width * (EXHAUSTION_RECOVERY / MAX_STAMINA);
+                        DrawLineEx({threshX, barBg.y - 2.0f * hudScale}, {threshX, barBg.y + barBg.height + 2.0f * hudScale}, std::max(1.5f, 1.8f * hudScale), Color{255, 230, 230, 225});
+                    }
+                    drawRoundedLinesCompat(barBg, 0.4f, 4, std::max(1.0f, hudScale), Color{105, 86, 96, 215});
+                }
+
+                // --- (D) BOTTOM-CENTER: Prominent Graphical LURE Bell Belt ---
+                {
+                    int totalLures = levelCfg.lureCount;
+                    float slotSz = 48.0f * hudScale;
+                    float slotGap = 8.0f * hudScale;
+                    float slotsW = totalLures * slotSz + std::max(0, totalLures - 1) * slotGap;
+
+                    int keyFont = static_cast<int>(std::round(13.0f * hudScale));
+                    int countFont = static_cast<int>(std::round(24.0f * hudScale));
+                    const char* spaceLbl = "SPACE";
+                    const char* countLbl = TextFormat("x%d", luresRemaining);
+                    float keyCapW = static_cast<float>(MeasureText(spaceLbl, keyFont)) + 16.0f * hudScale;
+                    float keyCapH = 24.0f * hudScale;
+                    float countW = static_cast<float>(MeasureText(countLbl, countFont)) + 8.0f * hudScale;
+
+                    float activeBarH = activeLure.active ? (7.0f * hudScale) : 0.0f;
+                    float activeGap  = activeLure.active ? (7.0f * hudScale) : 0.0f;
+                    float beltPadX = 14.0f * hudScale;
+                    float beltPadY = 10.0f * hudScale;
+
+                    float beltW = beltPadX * 2 + keyCapW + 12.0f * hudScale + slotsW + 12.0f * hudScale + countW;
+                    float beltH = beltPadY * 2 + slotSz + activeGap + activeBarH;
+                    Rectangle belt{
+                        (static_cast<float>(viewW) - beltW) * 0.5f,
+                        static_cast<float>(viewH) - beltH - pad,
+                        beltW,
+                        beltH
+                    };
+
+                    Color beltBorder = activeLure.active
+                        ? Color{120, 230, 245, 245}
+                        : (luresRemaining == 0 ? Color{140, 48, 52, 220} : Color{165, 130, 75, 230});
+
+                    DrawRectangleRounded(belt, 0.22f, 6, Color{10, 8, 16, 222});
+                    drawRoundedLinesCompat(belt, 0.22f, 6, std::max(1.5f, 1.8f * hudScale), beltBorder);
+
+                    float slotRowY = belt.y + beltPadY;
+                    float slotMidY = slotRowY + slotSz * 0.5f;
+
+                    // [SPACE] tactile keycap badge.
+                    Rectangle keyCap{belt.x + beltPadX, slotMidY - keyCapH * 0.5f, keyCapW, keyCapH};
+                    DrawRectangleRounded(keyCap, 0.28f, 4, activeLure.active ? Color{28, 72, 85, 245} : Color{32, 26, 44, 245});
+                    drawRoundedLinesCompat(keyCap, 0.28f, 4, std::max(1.0f, hudScale), activeLure.active ? Color{135, 235, 250, 245} : Color{145, 125, 155, 220});
+                    int swTxt = MeasureText(spaceLbl, keyFont);
+                    DrawText(
+                        spaceLbl,
+                        static_cast<int>(keyCap.x + (keyCap.width - swTxt) * 0.5f),
+                        static_cast<int>(keyCap.y + (keyCap.height - keyFont) * 0.5f),
+                        keyFont,
+                        activeLure.active ? Color{170, 248, 255, 255} : Color{230, 220, 200, 255}
+                    );
+
+                    // Individual Graphical Lure Bell Slots!
+                    float curX = keyCap.x + keyCap.width + 12.0f * hudScale;
+                    Rectangle lureSrc{0, 0, static_cast<float>(textures.lure.width), static_cast<float>(textures.lure.height)};
+                    for (int i = 0; i < totalLures; ++i) {
+                        bool available = (i < luresRemaining);
+                        bool isActiveRingSlot = activeLure.active && (i == luresRemaining);
+                        Rectangle slot{curX, slotRowY, slotSz, slotSz};
+
+                        Color slotBg = isActiveRingSlot
+                            ? Color{24, 65, 76, 240}
+                            : (available ? Color{36, 28, 20, 235} : Color{18, 15, 24, 195});
+                        Color slotBdr = isActiveRingSlot
+                            ? Color{130, 240, 255, 255}
+                            : (available ? Color{225, 178, 92, 235} : Color{60, 52, 68, 150});
+
+                        DrawRectangleRounded(slot, 0.22f, 4, slotBg);
+                        drawRoundedLinesCompat(slot, 0.22f, 4, std::max(1.2f, 1.3f * hudScale), slotBdr);
+
+                        float p = 5.0f * hudScale;
+                        float wobble = isActiveRingSlot ? (std::sin(timeSec * 28.0f) * 9.0f) : 0.0f;
+                        Rectangle dst{slot.x + slot.width * 0.5f, slot.y + slot.height * 0.5f, slot.width - p * 2, slot.height - p * 2};
+                        Color bellTint = isActiveRingSlot
+                            ? Color{185, 250, 255, 255}
+                            : (available ? WHITE : Color{90, 82, 98, 55});
+                        DrawTexturePro(textures.lure, lureSrc, dst, {dst.width * 0.5f, dst.height * 0.5f}, wobble, bellTint);
+
+                        curX += slotSz + slotGap;
+                    }
+
+                    // Large, prominent xN counter on the right side of the belt.
+                    float countX = curX - slotGap + 12.0f * hudScale;
+                    Color countCol = (luresRemaining == 0)
+                        ? Color{215, 75, 80, 255}
+                        : (activeLure.active ? Color{140, 240, 255, 255} : Color{245, 205, 120, 255});
+                    DrawText(countLbl, static_cast<int>(countX), static_cast<int>(slotMidY - countFont * 0.5f), countFont, countCol);
+
+                    // 5.0s Active Decoy Countdown Bar across the bottom of the belt.
+                    if (activeLure.active) {
+                        float lureFrac = std::clamp(activeLure.timer / activeLure.duration, 0.0f, 1.0f);
+                        Rectangle lBarBg{belt.x + beltPadX, slotRowY + slotSz + activeGap, beltW - beltPadX * 2, activeBarH};
+                        DrawRectangleRounded(lBarBg, 0.5f, 4, Color{18, 34, 42, 240});
+                        DrawRectangleRounded(Rectangle{lBarBg.x, lBarBg.y, lBarBg.width * lureFrac, lBarBg.height}, 0.5f, 4, Color{125, 235, 250, 255});
+                    }
+                }
+
+                // --- (E) BOTTOM-RIGHT: Compact Quiet Controls & Audio Indicator ---
+                {
+                    int hintFont = static_cast<int>(std::round(13.0f * hudScale));
+                    const char* miniHint = audio.muted
+                        ? "Shift: Run  |  M: Unmute  |  Ctrl+D: Debug"
+                        : "Shift: Run  |  M: Mute  |  Ctrl+D: Debug";
+                    int hw = MeasureText(miniHint, hintFont);
+                    float boxW = hw + innerPad * 2;
+                    float boxH = hintFont + 16.0f * hudScale;
+                    Rectangle brBox{
+                        static_cast<float>(viewW) - boxW - pad,
+                        static_cast<float>(viewH) - boxH - pad,
+                        boxW,
+                        boxH
+                    };
+                    DrawRectangleRounded(brBox, 0.25f, 6, Color{10, 8, 16, 170});
+                    drawRoundedLinesCompat(brBox, 0.25f, 6, std::max(1.0f, hudScale * 0.9f), Color{75, 58, 72, 160});
+                    DrawText(
+                        miniHint,
+                        static_cast<int>(brBox.x + innerPad),
+                        static_cast<int>(brBox.y + (boxH - hintFont) * 0.5f),
+                        hintFont,
+                        Color{175, 170, 190, 220}
+                    );
+                }
             } else {
                 // Debug Mode Sidebar.
                 DrawRectangleRec(debugPanel, Color{14, 12, 20, 240});
@@ -1353,6 +1866,27 @@ int main() {
                 if (drawButton(nextLvlBtn, "Next Lvl >", smallFont, uiScale, mousePos,
                                Color{45, 36, 58, 255}, Color{72, 56, 90, 255}, Color{95, 70, 115, 255}, Color{125, 100, 145, 230})) {
                     loadLevel(currentLevel < MAX_LEVELS ? currentLevel + 1 : 1);
+                }
+
+                // Direct Jump-to-Level 1..10 Grid (also bound to keys 1-9 & 0).
+                DrawText("Jump to Level (Keys 1-9, 0=10):", static_cast<int>(innerX), static_cast<int>(gridTopY - 18.0f * uiScale), smallFont, Color{205, 195, 215, 255});
+                for (int lvl = 1; lvl <= MAX_LEVELS; ++lvl) {
+                    int row = (lvl - 1) / 5;
+                    int col = (lvl - 1) % 5;
+                    Rectangle b{
+                        innerX + col * (lvlBtnW + cellGap),
+                        gridTopY + row * (lvlBtnH + cellGap),
+                        lvlBtnW,
+                        lvlBtnH
+                    };
+                    bool isCur = (lvl == currentLevel);
+                    Color nBg = isCur ? Color{155, 48, 56, 255} : Color{38, 32, 50, 255};
+                    Color hBg = isCur ? Color{175, 58, 66, 255} : Color{68, 54, 86, 255};
+                    Color pBg = Color{195, 68, 76, 255};
+                    Color bdr = isCur ? Color{245, 195, 125, 255} : Color{100, 84, 120, 215};
+                    if (drawButton(b, TextFormat("%d", lvl), smallFont, uiScale, mousePos, nBg, hBg, pBg, bdr, isCur ? Color{255, 240, 200, 255} : Color{215, 210, 225, 255})) {
+                        loadLevel(lvl);
+                    }
                 }
 
                 // Speed Slider.
@@ -1424,32 +1958,35 @@ int main() {
                 DrawText(TextFormat("FPS: %d  |  Time: %02d:%02d%s", GetFPS(), totalSec / 60, totalSec % 60, timerPaused ? " [P]" : ""), static_cast<int>(innerX), static_cast<int>(infoY), smallFont, Color{190, 210, 195, 255});
                 DrawText(TextFormat("Monster: %s%s", Monster::stateName(monster.getState()), monsterHasLos ? " [LOS]" : ""), static_cast<int>(innerX), static_cast<int>(infoY + step), smallFont, mStateCol);
                 DrawText(TextFormat("M-Spd: %.0f / %.0f / %.0f", levelCfg.monsterSearchSpeed, levelCfg.monsterInvestigateSpeed, levelCfg.monsterChaseSpeed), static_cast<int>(innerX), static_cast<int>(infoY + step * 2), smallFont, Color{215, 180, 185, 255});
-                DrawText(TextFormat("Lures: %d%s", luresRemaining, activeLure.active ? TextFormat(" (%.1fs)", activeLure.timer) : ""), static_cast<int>(innerX), static_cast<int>(infoY + step * 3), smallFont, Color{140, 230, 245, 255});
-                DrawText(TextFormat("Stamina: %.0f%%%s", player.stamina, player.exhausted ? " [EXH]" : ""), static_cast<int>(innerX), static_cast<int>(infoY + step * 4), smallFont, player.exhausted ? Color{255, 95, 100, 255} : Color{235, 195, 115, 255});
+                DrawText(TextFormat("BFS Ring: %.0f-%.0ft  |  LOS: %.1ft", levelCfg.searchMinRadiusTiles, levelCfg.searchMaxRadiusTiles, levelCfg.losRangeTiles), static_cast<int>(innerX), static_cast<int>(infoY + step * 3), smallFont, Color{195, 150, 255, 255});
+                DrawText(TextFormat("Lures: %d%s  |  Stam: %.0f%%", luresRemaining, activeLure.active ? TextFormat("(%.1fs)", activeLure.timer) : "", player.stamina), static_cast<int>(innerX), static_cast<int>(infoY + step * 4), smallFont, Color{140, 230, 245, 255});
                 DrawText(TextFormat("Grid: %dx%d  (Loops: %d)", maze.getRows(), maze.getCols(), maze.getLoopsAdded()), static_cast<int>(innerX), static_cast<int>(infoY + step * 5), smallFont, Color{195, 190, 210, 255});
                 DrawText(TextFormat("Player: (%d,%d)  Exit: (%d,%d)", pRow, pCol, maze.getExit().row, maze.getExit().col), static_cast<int>(innerX), static_cast<int>(infoY + step * 6), smallFont, Color{110, 245, 140, 255});
                 DrawText(TextFormat("Keys: %d/%d  (%s)", keysCollected, maze.getTotalChests(), exitUnlocked ? "OPEN" : "LOCKED"), static_cast<int>(innerX), static_cast<int>(infoY + step * 7), smallFont, exitUnlocked ? Color{100, 255, 195, 255} : Color{255, 195, 95, 255});
             }
 
-            // Bottom Lore / Status Banner.
+            // Top-Center Atmospheric Lore / Status Banner (clear of the bottom lure belt!).
             if (bannerTimer > 0.0f && !bannerText.empty() && phase == GamePhase::PLAYING) {
                 float fade = std::min(1.0f, bannerTimer / 0.7f);
                 int fontSize = static_cast<int>(std::round(16.0f * uiScale));
                 int textW = MeasureText(bannerText.c_str(), fontSize);
                 int padX = static_cast<int>(std::round(20.0f * uiScale));
-                int padY = static_cast<int>(std::round(11.0f * uiScale));
+                int padY = static_cast<int>(std::round(10.0f * uiScale));
                 int bw = textW + padX * 2;
                 int bh = fontSize + padY * 2;
                 int centerX = debugMode ? static_cast<int>(debugPanel.x * 0.5f) : viewW / 2;
                 int bx = std::max(12, centerX - bw / 2);
-                int by = viewH - bh - static_cast<int>(std::round(22.0f * uiScale));
+                int by = debugMode
+                    ? (viewH - bh - static_cast<int>(std::round(22.0f * uiScale)))
+                    : static_cast<int>(std::round(82.0f * uiScale));
 
                 Color bg{10, 8, 16, static_cast<unsigned char>(215 * fade)};
                 Color border{bannerColor.r, bannerColor.g, bannerColor.b, static_cast<unsigned char>(210 * fade)};
                 Color fg{bannerColor.r, bannerColor.g, bannerColor.b, static_cast<unsigned char>(255 * fade)};
 
-                DrawRectangle(bx, by, bw, bh, bg);
-                DrawRectangleLinesEx(Rectangle{static_cast<float>(bx), static_cast<float>(by), static_cast<float>(bw), static_cast<float>(bh)}, std::max(1.0f, uiScale), border);
+                Rectangle bRec{static_cast<float>(bx), static_cast<float>(by), static_cast<float>(bw), static_cast<float>(bh)};
+                DrawRectangleRounded(bRec, 0.25f, 6, bg);
+                drawRoundedLinesCompat(bRec, 0.25f, 6, std::max(1.0f, uiScale), border);
                 DrawText(bannerText.c_str(), bx + padX, by + padY, fontSize, fg);
             }
         }
@@ -1535,6 +2072,11 @@ int main() {
     UnloadTexture(textures.floor);
     UnloadTexture(textures.chest);
     UnloadTexture(textures.exit);
+    UnloadTexture(textures.torchSheet);
+    UnloadTexture(textures.bloodStain);
+    UnloadTexture(textures.bones);
+    UnloadTexture(textures.cobweb);
+    UnloadTexture(textures.chains);
     UnloadTexture(textures.playerSheet);
     UnloadTexture(textures.playerRunSheet);
     UnloadTexture(textures.monsterSheet);
@@ -1545,6 +2087,7 @@ int main() {
 
     for (auto& s : audio.walkSteps) UnloadSound(s);
     for (auto& s : audio.runSteps) UnloadSound(s);
+    for (auto& s : audio.monsterSteps) UnloadSound(s);
     UnloadSound(audio.exhaustedSfx);
     UnloadSound(audio.wallBump);
     UnloadSound(audio.doorLocked);
@@ -1553,7 +2096,6 @@ int main() {
     UnloadSound(audio.exitEscape);
     UnloadSound(audio.lureActive);
     UnloadSound(audio.chaseSting);
-    UnloadSound(audio.monsterStep);
     UnloadSound(audio.heartbeat);
     UnloadSound(audio.jumpscare);
     UnloadSound(audio.levelClear);
