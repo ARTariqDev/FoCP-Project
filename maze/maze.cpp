@@ -69,8 +69,10 @@ void Maze::generate(int chestCount) {
         }
     };
 
-    // 2. Always start from the top-left odd-indexed corner cell and carve it as FLOOR.
+    // 2. Always start player from top-left odd corner (1, 1) and place monster spawn at
+    //    opposite bottom-right odd corner (rows - 2, cols - 2).
     start_ = {1, 1};
+    monsterSpawn_ = {rows_ - 2, cols_ - 2};
     grid_[start_.row][start_.col] = Cell::FLOOR;
 
     // 3. Seed the frontier list with unvisited cells separated by 2 tiles.
@@ -238,6 +240,9 @@ void Maze::placePerimeterExit(const std::vector<std::vector<int>>& dist) {
 }
 
 void Maze::placeCompulsoryChests(int chestCount, const std::vector<std::vector<int>>& dist) {
+    totalChests_ = 0;
+    if (chestCount <= 0) return;
+
     auto& rng = getRng();
     constexpr int dr[4] = {-1, 1, 0, 0};
     constexpr int dc[4] = {0, 0, -1, 1};
@@ -262,7 +267,7 @@ void Maze::placeCompulsoryChests(int chestCount, const std::vector<std::vector<i
     for (int r = 1; r < rows_ - 1; ++r) {
         for (int c = 1; c < cols_ - 1; ++c) {
             GridPos pos{r, c};
-            if (grid_[r][c] != Cell::FLOOR || pos == start_ || dist[r][c] <= 0) {
+            if (grid_[r][c] != Cell::FLOOR || pos == start_ || pos == monsterSpawn_ || dist[r][c] <= 0) {
                 continue;
             }
 

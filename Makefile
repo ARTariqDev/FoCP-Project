@@ -3,7 +3,7 @@
 # Optional override on Windows if raylib is in a custom folder:
 #   make RAYLIB_PATH=C:/raylib/raylib/src
 
-CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze
+CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster
 GAMES := maze rythm
 GAME := $(word 2,$(MAKECMDGOALS))
 
@@ -87,8 +87,8 @@ endif
 
 all: $(MAZE_TARGET) $(RYTHM_TARGET)
 
-$(MAZE_TARGET): maze/main.cpp maze/maze.cpp maze/maze.hpp
-	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze.cpp -o $@ $(LDFLAGS)
+$(MAZE_TARGET): maze/main.cpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp
+	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze.cpp monster/monster.cpp -o $@ $(LDFLAGS)
 
 $(RYTHM_TARGET): rythm/main.cpp
 	$(CXX) $(CXXFLAGS) rythm/main.cpp -o $@ $(LDFLAGS)

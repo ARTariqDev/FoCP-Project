@@ -40,6 +40,7 @@ public:
     bool isWalkable(int row, int col, bool exitUnlocked = false) const;
 
     GridPos getStart() const { return start_; }
+    GridPos getMonsterSpawn() const { return monsterSpawn_; }
     GridPos getExit() const { return exit_; }
     int getTotalChests() const { return totalChests_; }
     int getLoopsAdded() const { return loopsAdded_; }
@@ -49,6 +50,7 @@ private:
     int cols_;
     std::vector<std::vector<Cell>> grid_;
     GridPos start_;
+    GridPos monsterSpawn_;
     GridPos exit_;
     int totalChests_ = 0;
     int loopsAdded_ = 0;
