@@ -1,15 +1,15 @@
 # Cross-platform Makefile for Rythm Hell (Windows / macOS / Linux)
-# Run a game with: mingw32-make run maze  or  mingw32-make run rythm
+# Run a game with: mingw32-make run maze, mingw32-make run rythm, or mingw32-make run penalty
 # Optional override on Windows if raylib is in a custom folder:
 #   make RAYLIB_PATH=C:/raylib/raylib/src
 
-CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster
-GAMES := maze rythm
+CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty
+GAMES := maze rythm penalty
 GAME := $(word 2,$(MAKECMDGOALS))
 
 ifneq ($(filter run,$(MAKECMDGOALS)),)
     ifeq ($(filter $(GAME),$(GAMES)),)
-        $(error Usage: mingw32-make run <maze|rythm>)
+        $(error Usage: mingw32-make run <maze|rythm|penalty>)
     endif
 endif
 
@@ -64,15 +64,18 @@ else
     LDFLAGS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-.PHONY: all run clean info maze rythm
+.PHONY: all run clean info maze rythm penalty
 
 MAZE_TARGET := maze_game$(EXEEXT)
 RYTHM_TARGET := rythm_game$(EXEEXT)
+PENALTY_TARGET := penalty_game$(EXEEXT)
 
 ifeq ($(GAME),maze)
     GAME_TARGET := $(MAZE_TARGET)
 else ifeq ($(GAME),rythm)
     GAME_TARGET := $(RYTHM_TARGET)
+else ifeq ($(GAME),penalty)
+    GAME_TARGET := $(PENALTY_TARGET)
 endif
 
 ifeq ($(PLATFORM),Windows)
@@ -85,7 +88,7 @@ else
     RUN_CMD := ./$(GAME_TARGET)
 endif
 
-all: $(MAZE_TARGET) $(RYTHM_TARGET)
+all: $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 
 $(MAZE_TARGET): maze/main.cpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp
 	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze.cpp monster/monster.cpp -o $@ $(LDFLAGS)
@@ -93,26 +96,30 @@ $(MAZE_TARGET): maze/main.cpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monste
 $(RYTHM_TARGET): rythm/main.cpp
 	$(CXX) $(CXXFLAGS) rythm/main.cpp -o $@ $(LDFLAGS)
 
+$(PENALTY_TARGET): penalty/main.cpp penalty/penalty.cpp penalty/penalty.hpp
+	$(CXX) $(CXXFLAGS) penalty/main.cpp penalty/penalty.cpp -o $@ $(LDFLAGS)
+
 run: $(GAME_TARGET)
 	$(RUN_CMD)
 
 clean:
 ifeq ($(PLATFORM),Windows)
     ifneq ($(MSYSTEM)$(wildcard $(SHELL)),)
-	rm -f $(MAZE_TARGET) $(RYTHM_TARGET)
+	rm -f $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
     else
 	if exist $(MAZE_TARGET) del /Q $(MAZE_TARGET)
 	if exist $(RYTHM_TARGET) del /Q $(RYTHM_TARGET)
+	if exist $(PENALTY_TARGET) del /Q $(PENALTY_TARGET)
     endif
 else
-	rm -f $(MAZE_TARGET) $(RYTHM_TARGET)
+	rm -f $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 endif
 
 info:
 	@echo "Platform: $(PLATFORM)"
 	@echo "Compiler: $(CXX)"
-	@echo "Targets:  $(MAZE_TARGET) $(RYTHM_TARGET)"
+	@echo "Targets:  $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)"
 	@echo "CXXFLAGS: $(CXXFLAGS)"
 	@echo "LDFLAGS:  $(LDFLAGS)"
 
-maze rythm:
+maze rythm penalty:
