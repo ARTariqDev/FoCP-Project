@@ -43,7 +43,6 @@ struct TextureSet {
     Texture2D chains{};
     Texture2D blood{};
     Texture2D player{};
-    Texture2D playerSheet{};
     Texture2D monster{};
     Texture2D door{};
 };
@@ -183,7 +182,6 @@ int main() {
     textures.chains = LoadTextureIfPresent("maze/assets/chains.png");
     textures.blood = LoadTextureIfPresent("maze/assets/blood_stain.png");
     textures.player = LoadTextureIfPresent("assets/player.png");
-    textures.playerSheet = LoadTextureIfPresent("assets/player_sheet.png");
     textures.monster = LoadTextureIfPresent("monster/assets/jumpscare_1.png", TEXTURE_FILTER_BILINEAR);
     textures.door = LoadTextureIfPresent("rythm/assests/creepydoorwithmonster.png", TEXTURE_FILTER_BILINEAR);
 
@@ -228,7 +226,7 @@ int main() {
     std::vector<BloodDrop> bloodDrops;
     float levelTimer = 0.0f;
     float scareTimer = 0.0f;
-    float charStepTimer = 0.0f;
+    float jumpTimer = 0.0f;
     float judgementTimer = 0.0f;
     float screenShake = 0.0f;
     int hits = 0;
@@ -248,7 +246,7 @@ int main() {
         bloodDrops.clear();
         levelTimer = 0.0f;
         scareTimer = 0.0f;
-        charStepTimer = 0.0f;
+        jumpTimer = 0.0f;
         judgementTimer = 1.5f;
         screenShake = 0.0f;
         hits = 0;
@@ -268,11 +266,10 @@ int main() {
         state = ScreenState::PLAYING;
     };
 
-    auto registerMiss = [&](int lane) {
+    auto registerMiss = [&]() {
         ++misses;
         combo = 0;
         ++consecutiveMisses;
-        charLane = lane;
         judgement = "MISSED";
         judgementTimer = 0.65f;
         screenShake = 0.25f;
@@ -312,7 +309,7 @@ int main() {
         } else if (state == ScreenState::PLAYING) {
             levelTimer += dt;
             if (audio.music.stream.buffer != nullptr) UpdateMusicStream(audio.music);
-            charStepTimer = std::max(0.0f, charStepTimer - dt);
+            jumpTimer = std::max(0.0f, jumpTimer - dt);
             judgementTimer = std::max(0.0f, judgementTimer - dt);
             screenShake = std::max(0.0f, screenShake - dt);
             for (float& flashTimer : laneFlashTimers) {
@@ -348,7 +345,7 @@ int main() {
                     }
                 }
 
-                charStepTimer = 0.34f;
+                jumpTimer = 0.34f;
                 if (bestMatch >= 0) {
                     Note& note = chart[bestMatch];
                     note.resolved = true;
@@ -373,7 +370,7 @@ int main() {
                     Note& note = chart[nearestOtherLane];
                     if (!note.resolved) {
                         note.resolved = true;
-                        registerMiss(lane);
+                        registerMiss();
                     }
                 } else {
                     judgement = "OFF BEAT";
@@ -386,7 +383,7 @@ int main() {
                 const float lateWindow = (boardY + boardH - hitY) * flightTime / hitDistance;
                 if (!note.resolved && levelTimer > note.hitAt + lateWindow) {
                     note.resolved = true;
-                    registerMiss(note.lane);
+                    registerMiss();
                 }
             }
 
@@ -537,20 +534,12 @@ int main() {
             const float characterX = boardX + charLane * laneW + laneW * 0.5f;
             const float characterBaseY = hitY + screenH * 0.025f;
             const float characterW = laneW * 0.72f;
-            if (charStepTimer > 0.0f && textures.playerSheet.id > 0) {
-                const int columns = 8;
-                const int rows = 3;
-                const float frameW = static_cast<float>(textures.playerSheet.width) / columns;
-                const float frameH = static_cast<float>(textures.playerSheet.height) / rows;
-                const int frame = static_cast<int>((0.34f - charStepTimer) * 18.0f) % columns;
-                const Rectangle source{frame * frameW, 0.0f, frameW, frameH};
-                const float characterH = characterW * frameH / frameW;
-                DrawTexturePro(textures.playerSheet, source, Rectangle{characterX - characterW * 0.5f,
-                    characterBaseY - characterH, characterW, characterH}, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
-            } else if (textures.player.id > 0) {
+            if (textures.player.id > 0) {
                 const float characterH = characterW * textures.player.height / textures.player.width;
+                const float jumpProgress = std::clamp(1.0f - jumpTimer / 0.34f, 0.0f, 1.0f);
+                const float jumpOffset = std::sin(jumpProgress * 3.14159265f) * screenH * 0.055f;
                 DrawTextureFit(textures.player, Rectangle{characterX - characterW * 0.5f,
-                    characterBaseY - characterH, characterW, characterH}, WHITE);
+                    characterBaseY - characterH - jumpOffset, characterW, characterH}, WHITE);
             }
 
             const Rectangle doorPanel{rightPanelX + screenW * 0.012f, screenH * 0.07f,
@@ -649,7 +638,6 @@ int main() {
     if (textures.chains.id > 0) UnloadTexture(textures.chains);
     if (textures.blood.id > 0) UnloadTexture(textures.blood);
     if (textures.player.id > 0) UnloadTexture(textures.player);
-    if (textures.playerSheet.id > 0) UnloadTexture(textures.playerSheet);
     if (textures.monster.id > 0) UnloadTexture(textures.monster);
     if (textures.door.id > 0) UnloadTexture(textures.door);
     if (customFontLoaded) UnloadFont(horrorFont);
