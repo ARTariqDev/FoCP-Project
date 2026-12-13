@@ -43,3 +43,13 @@ If Raylib is installed in a different location, pass its `src` directory as
 ```powershell
 mingw32-make RAYLIB_PATH=C:/raylib/raylib/src run rythm
 ```
+
+## Rhythm game
+
+The rhythm game has one 90-second level with two increasingly fast 45-second
+sections. Start from the title screen with a click, `Enter`, or `Space`; use
+`D`, `F`, `J`, and `K` for the four lanes. Notes remain hittable until they
+leave the playfield, perfect hits are worth three score points, and at least
+60% of the notes must be hit to survive. Its art and sound files are loaded from
+`assets/`, `maze/assets/`, `monster/assets/`, and `rythm/assests/` relative to
+the project root.
