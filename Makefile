@@ -1,15 +1,21 @@
 # Cross-platform Makefile for Rythm Hell (Windows / macOS / Linux)
-# Run a game with: mingw32-make run maze, mingw32-make run rythm, or mingw32-make run penalty
+# Run the full unified game (Main Menu + Maze + Rhythm + Penalty):
+#   make run                 (macOS/Linux)
+#   mingw32-make run         (Windows)
+# Run an individual standalone module:
+#   make run maze  |  make run rythm  |  make run penalty
 # Optional override on Windows if raylib is in a custom folder:
-#   make RAYLIB_PATH=C:/raylib/raylib/src
+#   mingw32-make RAYLIB_PATH=C:/raylib/raylib/src run
 
-CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty
-GAMES := maze rythm penalty
+CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty -Irythm
+GAMES := game maze rythm penalty
 GAME := $(word 2,$(MAKECMDGOALS))
 
 ifneq ($(filter run,$(MAKECMDGOALS)),)
-    ifeq ($(filter $(GAME),$(GAMES)),)
-        $(error Usage: mingw32-make run <maze|rythm|penalty>)
+    ifeq ($(GAME),)
+        GAME := game
+    else ifeq ($(filter $(GAME),$(GAMES)),)
+        $(error Usage: make run [game|maze|rythm|penalty])
     endif
 endif
 
@@ -64,8 +70,9 @@ else
     LDFLAGS := -lraylib -lGL -lm -lpthread -ldl -lrt -lX11
 endif
 
-.PHONY: all run clean info maze rythm penalty
+.PHONY: all run clean info game maze rythm penalty
 
+MAIN_TARGET := rythm_hell$(EXEEXT)
 MAZE_TARGET := maze_game$(EXEEXT)
 RYTHM_TARGET := rythm_game$(EXEEXT)
 PENALTY_TARGET := penalty_game$(EXEEXT)
@@ -76,6 +83,8 @@ else ifeq ($(GAME),rythm)
     GAME_TARGET := $(RYTHM_TARGET)
 else ifeq ($(GAME),penalty)
     GAME_TARGET := $(PENALTY_TARGET)
+else
+    GAME_TARGET := $(MAIN_TARGET)
 endif
 
 ifeq ($(PLATFORM),Windows)
@@ -88,13 +97,16 @@ else
     RUN_CMD := ./$(GAME_TARGET)
 endif
 
-all: $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
+all: $(MAIN_TARGET) $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 
-$(MAZE_TARGET): maze/main.cpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp
-	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze.cpp monster/monster.cpp -o $@ $(LDFLAGS)
+$(MAIN_TARGET): main.cpp tutorial.cpp tutorial.hpp ui_fonts.hpp maze/maze_section.cpp maze/maze_section.hpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp penalty/penalty.cpp penalty/penalty.hpp
+	$(CXX) $(CXXFLAGS) main.cpp tutorial.cpp maze/maze_section.cpp maze/maze.cpp monster/monster.cpp rythm/rythm.cpp penalty/penalty.cpp -o $@ $(LDFLAGS)
 
-$(RYTHM_TARGET): rythm/main.cpp rythm/assests/screenwindow.jpeg rythm/assests/notePerfect.mp3 rythm/assests/monster_sheet.png rythm/assests/creepydoorwithmonster.png
-	$(CXX) $(CXXFLAGS) rythm/main.cpp -o $@ $(LDFLAGS)
+$(MAZE_TARGET): maze/main.cpp ui_fonts.hpp maze/maze_section.cpp maze/maze_section.hpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp
+	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze_section.cpp maze/maze.cpp monster/monster.cpp -o $@ $(LDFLAGS)
+
+$(RYTHM_TARGET): rythm/main.cpp rythm/rythm.cpp rythm/rythm.hpp
+	$(CXX) $(CXXFLAGS) rythm/main.cpp rythm/rythm.cpp -o $@ $(LDFLAGS)
 
 $(PENALTY_TARGET): penalty/main.cpp penalty/penalty.cpp penalty/penalty.hpp
 	$(CXX) $(CXXFLAGS) penalty/main.cpp penalty/penalty.cpp -o $@ $(LDFLAGS)
@@ -105,21 +117,22 @@ run: $(GAME_TARGET)
 clean:
 ifeq ($(PLATFORM),Windows)
     ifneq ($(MSYSTEM)$(wildcard $(SHELL)),)
-	rm -f $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
+	rm -f $(MAIN_TARGET) $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
     else
+	if exist $(MAIN_TARGET) del /Q $(MAIN_TARGET)
 	if exist $(MAZE_TARGET) del /Q $(MAZE_TARGET)
 	if exist $(RYTHM_TARGET) del /Q $(RYTHM_TARGET)
 	if exist $(PENALTY_TARGET) del /Q $(PENALTY_TARGET)
     endif
 else
-	rm -f $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
+	rm -f $(MAIN_TARGET) $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 endif
 
 info:
 	@echo "Platform: $(PLATFORM)"
 	@echo "Compiler: $(CXX)"
-	@echo "Targets:  $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)"
+	@echo "Targets:  $(MAIN_TARGET) $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)"
 	@echo "CXXFLAGS: $(CXXFLAGS)"
 	@echo "LDFLAGS:  $(LDFLAGS)"
 
-maze rythm penalty:
+game maze rythm penalty:
