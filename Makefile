@@ -93,7 +93,7 @@ all: $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 $(MAZE_TARGET): maze/main.cpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp
 	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze.cpp monster/monster.cpp -o $@ $(LDFLAGS)
 
-$(RYTHM_TARGET): rythm/main.cpp
+$(RYTHM_TARGET): rythm/main.cpp rythm/assests/screenwindow.jpeg rythm/assests/notePerfect.mp3 rythm/assests/monster_sheet.png rythm/assests/creepydoorwithmonster.png
 	$(CXX) $(CXXFLAGS) rythm/main.cpp -o $@ $(LDFLAGS)
 
 $(PENALTY_TARGET): penalty/main.cpp penalty/penalty.cpp penalty/penalty.hpp
