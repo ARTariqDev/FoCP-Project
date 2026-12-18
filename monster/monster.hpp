@@ -78,7 +78,6 @@ public:
         const LevelConfig& cfg,
         bool* outByHearing = nullptr
     );
-
 private:
     Vector2 pos_{0.0f, 0.0f};
     MonsterState state_ = MonsterState::SEARCHING;

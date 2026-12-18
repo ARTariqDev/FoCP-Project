@@ -1,0 +1,30 @@
+#pragma once
+
+#include <functional>
+
+enum class MazeSessionExit {
+    RETURN_TO_MENU,
+    EXIT_GAME,
+    WINDOW_CLOSED
+};
+
+struct MazeCallbacks {
+    // Called automatically right after a level is completed (persists progress to level.json).
+    std::function<void(int completedLevel)> onLevelCompleted;
+
+    // Optional hook called when the player interacts with a CHEST (runs Rhythm Ritual).
+    // Returns true if the player passed (>= 60%), false if they failed.
+    std::function<bool(int level, bool* outWindowClosed)> onChestChallenge;
+
+    // Optional hook called when a penalty is triggered (runs Night Watch Penalty).
+    // Returns true if survived, false if aborted/exited.
+    std::function<bool(int level, bool* outWindowClosed)> onPenaltyChallenge;
+
+    // Optional hook called from the Pause Menu to open the visual Tutorial screen.
+    // Returns false if the window close button was pressed.
+    std::function<bool()> onOpenTutorial;
+};
+
+// Runs the Maze exploration stage starting at `startLevel` inside an already-initialized
+// Raylib window & audio device. Loads and unloads its own assets cleanly.
+MazeSessionExit RunMazeSection(int startLevel = 1, const MazeCallbacks& callbacks = {});

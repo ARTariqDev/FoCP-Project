@@ -1,0 +1,13 @@
+# Compiled executables and object files
+*.exe
+*.o
+*.out
+rythm_hell
+maze_game
+rythm_game
+penalty_game
+
+# OS and temporary files
+.DS_Store
+Thumbs.db
+*.tmp
