@@ -4,19 +4,20 @@
 #include "raylib.h"
 
 // ============================================================================
-// Rythm Hell — Night Watch Penalty Section (First-Person FNAF 4-Esque Mode)
+// Rythm Hell — Night Watch Penalty Section (First-Person Dungeon Defense)
 // ----------------------------------------------------------------------------
 // Triggered when the player fails The Confessor's Lore Quiz.
-// Perspective : First-person dark purgatory bedroom (Center Hub, Left Hallway,
-//               Center Closet, Right Corridor, Bed Behind You).
-// Mechanics   : Listen to stereo-panned footsteps, closet rattles, bed rustles,
-//               and close-range breathing; dash to the threatened doorway/spot
-//               (WASD / Arrows / Click), aim your flashlight with the mouse,
-//               and Left-Click / Space to BURST-FLASH intruders away before
-//               their break-in timer expires and triggers a jumpscare.
+// Perspective : First-person gothic stone dungeon cell (Center Cell Hub,
+//               Left Stone Corridor, Center Iron Grate, Right Catacomb,
+//               and Rear Dungeon Alcove behind you).
+// Mechanics   : Listen to stereo-panned footsteps, rattling chains, shifting
+//               bones, and close-range breathing; move to the threatened
+//               passage (WASD / Arrows / Click), sweep your flashlight beam
+//               with the mouse, and Left-Click / Space to BURST-FLASH
+//               intruders back into the dark before their timer expires.
 // ============================================================================
 
-constexpr int PENALTY_NUM_ENTRIES   = 4; // Left Hall, Closet, Right Hall, Bed
+constexpr int PENALTY_NUM_ENTRIES   = 4; // Left Corridor, Iron Grate, Right Catacomb, Rear Alcove
 constexpr int PENALTY_FACE_VARIANTS = 3; // Hollow, Split-Jaw, Watcher
 constexpr int PENALTY_MAX_PARTICLES = 96;
 
@@ -35,16 +36,16 @@ enum PenaltyPhase {
 };
 
 enum RoomView {
-    VIEW_BEDROOM = 0,    // Center hub showing Left Door, Closet, Right Door
-    VIEW_LEFT_HALL = 1,  // Peering down the left hallway
-    VIEW_CLOSET = 2,     // Facing the cracked center wardrobe/closet
-    VIEW_RIGHT_HALL = 3, // Peering down the right corridor
-    VIEW_BED = 4         // Turned around facing the bed behind you
+    VIEW_CELL = 0,          // Center dungeon cell showing Left Arch, Iron Grate, Right Arch
+    VIEW_LEFT_CORRIDOR = 1, // Peering down the left stone dungeon corridor
+    VIEW_IRON_GRATE = 2,    // Facing the cracked center iron-barred cell gate
+    VIEW_RIGHT_CATACOMB = 3,// Peering down the right stone catacomb passage
+    VIEW_REAR_ALCOVE = 4    // Turned around facing the rear chained dungeon alcove
 };
 
 enum ThreatStatus {
     THREAT_INACTIVE = 0,
-    THREAT_APPROACHING,  // Moving closer in 3 stages (Far -> Mid -> Doorstep)
+    THREAT_APPROACHING,  // Moving closer in 3 stages (Far -> Mid -> Archway)
     THREAT_REPELLED      // Blinded by burst-flash, shrieking & dissolving
 };
 
@@ -57,21 +58,21 @@ struct PenaltyConfig {
     float breakInDurationMin;   // Time from spawn to jumpscare
     float breakInDurationMax;
     float flashCooldown;        // Flashlight capacitor recharge seconds
-    float dimBeamRadius;        // Always-on dim flashlight circle radius
+    float dimBeamRadius;        // Always-on flashlight circle radius
     float burstBeamRadius;      // High-intensity burst-flash circle radius
 };
 
 struct GuiltThreat {
     bool         active;
     ThreatStatus status;
-    int          entryIndex;       // 0=LeftHall, 1=Closet, 2=RightHall, 3=Bed
+    int          entryIndex;       // 0=LeftCorridor, 1=IronGrate, 2=RightCatacomb, 3=RearAlcove
     int          variant;          // 0=Hollow, 1=SplitJaw, 2=Watcher
     float        timer;            // Elapsed time in current status
     float        breakInDuration;  // Total time allowed before jumpscare
     float        repelDuration;
     float        jitterSeed;
     bool         midCuePlayed;     // Second warning sound at ~45% progress
-    bool         breathCuePlayed;  // FNAF 4 close breathing cue at ~72% progress
+    bool         breathCuePlayed;  // Close-range breathing cue at ~72% progress
     float        breathRepeatTimer;
 };
 
@@ -89,7 +90,7 @@ struct PenaltyAssets {
     bool      loaded;
     bool      audioReady;
 
-    // First-person pixel-art scene backgrounds (indexed by RoomView 0..4)
+    // First-person pixel-art dungeon backgrounds (indexed by RoomView 0..4)
     Texture2D viewTextures[5];
     bool      hasViewTexture[5];
 
