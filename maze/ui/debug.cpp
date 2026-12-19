@@ -264,11 +264,11 @@ static void drawDebugLiveStats(const MazeGameState& state, const DebugLayout& la
     else if (state.monster.getState() == MonsterState::CHASE) stateCol = {255, 85, 90, 255};
     else if (state.monster.getState() == MonsterState::ALERTED) stateCol = {255, 185, 75, 255};
 
-    int totalSec = (int)ceilf(state.timeRemaining);
+    int totalSec = (int)floorf(state.timeElapsed);
     if (totalSec < 0) totalSec = 0;
 
     int x = (int)layout.innerX;
-    DrawText(TextFormat("FPS: %d  |  Time: %02d:%02d%s",
+    DrawText(TextFormat("FPS: %d  |  Elapsed: %02d:%02d%s",
                         GetFPS(), totalSec / 60, totalSec % 60,
                         state.timerPaused ? " [P]" : ""),
              x, (int)startY, smallFont, {190, 210, 195, 255});

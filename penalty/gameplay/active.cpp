@@ -82,7 +82,9 @@ void updateActive(PenaltyState& s, const PenaltyAssets* a, float dt) {
         s.ambientLoopTimer = 5.8f;
     }
 
-    s.shiftTimeRemaining -= dt;
+    if (!s.debugFreezeShift) {
+        s.shiftTimeRemaining -= dt;
+    }
     if (s.shiftTimeRemaining <= 0.0f) {
         s.shiftTimeRemaining = 0.0f;
         s.phase       = PENALTY_PHASE_VICTORY;

@@ -7,7 +7,7 @@
 # Optional override on Windows if raylib is in a custom folder:
 #   mingw32-make RAYLIB_PATH=C:/raylib/raylib/src run
 
-CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty -Irythm -Iconfessor
+CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug
 GAMES := game maze rythm penalty
 GAME := $(word 2,$(MAKECMDGOALS))
 
@@ -82,6 +82,8 @@ PENALTY_SRCS := $(wildcard penalty/core/*.cpp penalty/resources/*.cpp penalty/wo
 PENALTY_HDRS := penalty/penalty.hpp penalty/internal.hpp
 CONFESSOR_SRCS := confessor/lore.cpp confessor/notes_save.cpp confessor/confessor.cpp
 CONFESSOR_HDRS := confessor/lore.hpp confessor/notes_save.hpp confessor/confessor.hpp
+DEBUG_SRCS := debug/rythm_debug.cpp debug/penalty_debug.cpp debug/confessor_debug.cpp
+DEBUG_HDRS := debug/debug_ui.hpp debug/rythm_debug.hpp debug/penalty_debug.hpp debug/confessor_debug.hpp
 
 ifeq ($(GAME),maze)
     GAME_TARGET := $(MAZE_TARGET)
@@ -105,17 +107,17 @@ endif
 
 all: $(MAIN_TARGET) $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 
-$(MAIN_TARGET): main.cpp tutorial.cpp tutorial.hpp ui_fonts.hpp $(MAZE_SRCS) $(MAZE_HDRS) monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp $(PENALTY_SRCS) $(PENALTY_HDRS) $(CONFESSOR_SRCS) $(CONFESSOR_HDRS)
-	$(CXX) $(CXXFLAGS) main.cpp tutorial.cpp $(MAZE_SRCS) monster/monster.cpp rythm/rythm.cpp $(PENALTY_SRCS) $(CONFESSOR_SRCS) -o $@ $(LDFLAGS)
+$(MAIN_TARGET): main.cpp tutorial.cpp tutorial.hpp ui_fonts.hpp $(MAZE_SRCS) $(MAZE_HDRS) monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp $(PENALTY_SRCS) $(PENALTY_HDRS) $(CONFESSOR_SRCS) $(CONFESSOR_HDRS) $(DEBUG_SRCS) $(DEBUG_HDRS)
+	$(CXX) $(CXXFLAGS) main.cpp tutorial.cpp $(MAZE_SRCS) monster/monster.cpp rythm/rythm.cpp $(PENALTY_SRCS) $(CONFESSOR_SRCS) $(DEBUG_SRCS) -o $@ $(LDFLAGS)
 
 $(MAZE_TARGET): maze/app/main.cpp ui_fonts.hpp $(MAZE_SRCS) $(MAZE_HDRS) monster/monster.cpp monster/monster.hpp
 	$(CXX) $(CXXFLAGS) maze/app/main.cpp $(MAZE_SRCS) monster/monster.cpp -o $@ $(LDFLAGS)
 
-$(RYTHM_TARGET): rythm/main.cpp rythm/rythm.cpp rythm/rythm.hpp
-	$(CXX) $(CXXFLAGS) rythm/main.cpp rythm/rythm.cpp -o $@ $(LDFLAGS)
+$(RYTHM_TARGET): rythm/main.cpp rythm/rythm.cpp rythm/rythm.hpp debug/rythm_debug.cpp debug/rythm_debug.hpp debug/debug_ui.hpp
+	$(CXX) $(CXXFLAGS) rythm/main.cpp rythm/rythm.cpp debug/rythm_debug.cpp -o $@ $(LDFLAGS)
 
-$(PENALTY_TARGET): penalty/app/main.cpp $(PENALTY_SRCS) $(PENALTY_HDRS)
-	$(CXX) $(CXXFLAGS) penalty/app/main.cpp $(PENALTY_SRCS) -o $@ $(LDFLAGS)
+$(PENALTY_TARGET): penalty/app/main.cpp $(PENALTY_SRCS) $(PENALTY_HDRS) debug/penalty_debug.cpp debug/penalty_debug.hpp debug/debug_ui.hpp
+	$(CXX) $(CXXFLAGS) penalty/app/main.cpp $(PENALTY_SRCS) debug/penalty_debug.cpp -o $@ $(LDFLAGS)
 
 run: $(GAME_TARGET)
 	$(RUN_CMD)

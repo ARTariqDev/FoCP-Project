@@ -1,6 +1,7 @@
 #include "confessor/confessor.hpp"
 #include "confessor/lore.hpp"
 #include "confessor/notes_save.hpp"
+#include "maze/highscores.hpp"
 #include "maze/levels.hpp"
 #include "maze/maze_section.hpp"
 #include "penalty/penalty.hpp"
@@ -10,6 +11,7 @@
 #include "raylib.h"
 
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -57,6 +59,11 @@ int main() {
 
     int savedLevel = loadSavedLevel();
     NotesSaveData notesSave = LoadNotesSave();
+    HighScoreData highScores = LoadHighScores(); // persists even across New Game!
+
+    // Per-run tutorial flags (reset on EVERY New Game, never saved to disk)
+    bool showRhythmTutorial = false;
+    bool showPenaltyTutorial = false;
 
     CleanFont titleFont = LoadCleanSerifFont(144);
     CleanFont menuFont = LoadCleanSansFont(44);
@@ -98,6 +105,13 @@ int main() {
         saveLevel(savedLevel);
     };
     callbacks.onChestChallenge = [&](int level, bool* windowClosed) {
+        if (showRhythmTutorial) {
+            showRhythmTutorial = false;
+            if (!RunSectionTutorial(TutorialSection::RHYTHM)) {
+                if (windowClosed) *windowClosed = true;
+                return false;
+            }
+        }
         RhythmOutcome outcome = RunRhythmSection(level, false);
         if (outcome == RhythmOutcome::WINDOW_CLOSED) {
             if (windowClosed) *windowClosed = true;
@@ -124,7 +138,14 @@ int main() {
             return true;
         }
 
-        // Wrong answer -> Night Watch Penalty -> reveal true sequence & sin if survived
+        // Wrong answer -> Penalty tutorial (first time on New Game) -> Night Watch Penalty -> Revelation
+        if (showPenaltyTutorial) {
+            showPenaltyTutorial = false;
+            if (!RunSectionTutorial(TutorialSection::PENALTY)) {
+                if (windowClosed) *windowClosed = true;
+                return false;
+            }
+        }
         bool survived = runPenalty(level, windowClosed);
         if (windowClosed && *windowClosed) return false;
         if (!survived) return false;
@@ -138,6 +159,13 @@ int main() {
         return true;
     };
     callbacks.onPenaltyChallenge = [&](int level, bool* windowClosed) {
+        if (showPenaltyTutorial) {
+            showPenaltyTutorial = false;
+            if (!RunSectionTutorial(TutorialSection::PENALTY)) {
+                if (windowClosed) *windowClosed = true;
+                return false;
+            }
+        }
         return runPenalty(level, windowClosed);
     };
     callbacks.onOpenTutorial = [&]() {
@@ -147,6 +175,7 @@ int main() {
     int selected = 0;
     string notice;
     float noticeTimer = 0.0f;
+    float menuFadeIn = 1.0f;
     bool quit = false;
 
     while (!WindowShouldClose() && !quit) {
@@ -157,6 +186,10 @@ int main() {
         if (noticeTimer > 0.0f) {
             noticeTimer -= dt;
             if (noticeTimer < 0.0f) noticeTimer = 0.0f;
+        }
+        if (menuFadeIn > 0.0f) {
+            menuFadeIn -= dt * 1.6f;
+            if (menuFadeIn < 0.0f) menuFadeIn = 0.0f;
         }
 
         int w = GetRenderWidth();
@@ -210,13 +243,20 @@ int main() {
                 savedLevel = 0;
                 ResetNotesSave();
                 notesSave = LoadNotesSave();
-                if (!RunTutorialScreen(true)) {
+
+                // Always show the prologue + per-section tutorials on every New Game
+                showRhythmTutorial = true;
+                showPenaltyTutorial = true;
+                if (ambience.stream.buffer != nullptr) PauseMusicStream(ambience);
+                if (!RunConfessorPrologue() || !RunSectionTutorial(TutorialSection::MAZE)) {
                     quit = true;
                     continue;
                 }
             } else {
                 savedLevel = loadSavedLevel();
                 notesSave = LoadNotesSave();
+                showRhythmTutorial = false;
+                showPenaltyTutorial = false;
                 if (savedLevel >= 1) {
                     if (clickSfx.frameCount > 0) PlaySound(clickSfx);
                     startLevel = savedLevel;
@@ -232,12 +272,14 @@ int main() {
                 if (ambience.stream.buffer != nullptr) PauseMusicStream(ambience);
                 MazeSessionExit exitReason = RunMazeSection(startLevel, callbacks);
                 savedLevel = loadSavedLevel();
+                highScores = LoadHighScores();
 
                 if (exitReason == MazeSessionExit::WINDOW_CLOSED || exitReason == MazeSessionExit::EXIT_GAME) {
                     quit = true;
                 } else if (ambience.stream.buffer != nullptr) {
                     ResumeMusicStream(ambience);
                 }
+                menuFadeIn = 1.0f;
                 continue;
             }
         } else if (picked == 2) {
@@ -302,6 +344,22 @@ int main() {
             drawCentered(menuFont.font, notice.c_str(), w * 0.5f, ny, 15.0f * scale, col, 0.8f);
         }
 
+        // Show persistent overall best time (sum of best times across levels)
+        int clearedCount = 0;
+        float sumBest = SumCompletedBestTimes(highScores, &clearedCount);
+        if (highScores.overallBestTime > 0.0f) {
+            int s = (int)floorf(highScores.overallBestTime);
+            drawCentered(menuFont.font,
+                         TextFormat("OVERALL BEST (10/10): %02d:%02d", s / 60, s % 60),
+                         w * 0.5f, h - 42.0f * scale, 15.0f * scale, {235, 200, 120, 235}, 1.0f);
+        } else if (clearedCount > 0) {
+            int s = (int)floorf(sumBest);
+            drawCentered(menuFont.font,
+                         TextFormat("BEST SUM (%d/10): %02d:%02d", clearedCount, s / 60, s % 60),
+                         w * 0.5f, h - 42.0f * scale, 14.0f * scale, {195, 180, 145, 205}, 1.0f);
+        }
+
+        drawFadeOverlay(w, h, menuFadeIn);
         EndDrawing();
     }
 
@@ -391,6 +449,7 @@ bool runPenalty(int level, bool* windowClosed) {
 
     bool survived = false;
     bool done = false;
+    float penaltyFadeIn = 1.0f;
 
     while (!WindowShouldClose() && !done) {
         int curW = GetRenderWidth();
@@ -415,9 +474,14 @@ bool runPenalty(int level, bool* windowClosed) {
             done = true;
         }
 
+        if (penaltyFadeIn > 0.0f) {
+            penaltyFadeIn -= dt * 2.0f;
+            if (penaltyFadeIn < 0.0f) penaltyFadeIn = 0.0f;
+        }
         RenderPenaltyLightMask(&penalty);
         BeginDrawing();
         DrawPenalty(&penalty, &assets);
+        drawFadeOverlay(penalty.screenWidth, penalty.screenHeight, penaltyFadeIn);
         EndDrawing();
     }
 

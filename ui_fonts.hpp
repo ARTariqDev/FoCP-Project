@@ -15,53 +15,57 @@ struct CleanFont {
     }
 };
 
-inline CleanFont LoadCleanSerifFont(int baseSize = 128) {
+// Loads our shared Undertale/Omori-style bitmap pixel font (assets/pixel_font.fnt)
+// with crisp nearest-neighbor scaling so text stays sharp at any window size.
+inline CleanFont LoadPixelBitmapFont() {
     const char* paths[] = {
-        "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
-        "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf",
-        "C:/Windows/Fonts/georgiab.ttf",
-        "C:/Windows/Fonts/timesbd.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
-        "assets/rythm/horror_font.ttf",
-        "../assets/rythm/horror_font.ttf"
+        "assets/pixel_font.fnt",
+        "../assets/pixel_font.fnt"
     };
-    int count = sizeof(paths) / sizeof(paths[0]);
-
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < 2; i++) {
         if (FileExists(paths[i])) {
-            Font f = LoadFontEx(paths[i], baseSize, nullptr, 0);
+            Font f = LoadFont(paths[i]);
             if (f.texture.id > 0) {
-                SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+                SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
                 return {f, true};
             }
         }
     }
-    return {GetFontDefault(), false};
+    Font fallback = GetFontDefault();
+    SetTextureFilter(fallback.texture, TEXTURE_FILTER_POINT);
+    return {fallback, false};
 }
 
-inline CleanFont LoadCleanSansFont(int baseSize = 48) {
-    const char* paths[] = {
-        "/System/Library/Fonts/Supplemental/Arial.ttf",
-        "/System/Library/Fonts/Supplemental/Georgia.ttf",
-        "C:/Windows/Fonts/segoeui.ttf",
-        "C:/Windows/Fonts/arial.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
-        "assets/rythm/horror_font.ttf",
-        "../assets/rythm/horror_font.ttf"
-    };
-    int count = sizeof(paths) / sizeof(paths[0]);
+// Both font helpers now return the crisp retro pixel font so every screen shares one style.
+inline CleanFont LoadCleanSerifFont(int /*baseSize*/ = 128) {
+    return LoadPixelBitmapFont();
+}
 
-    for (int i = 0; i < count; i++) {
-        if (FileExists(paths[i])) {
-            Font f = LoadFontEx(paths[i], baseSize, nullptr, 0);
-            if (f.texture.id > 0) {
-                SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
-                return {f, true};
-            }
-        }
+inline CleanFont LoadCleanSansFont(int /*baseSize*/ = 48) {
+    return LoadPixelBitmapFont();
+}
+
+// Undertale/Omori-style sharp rectangular pixel box with a crisp double border.
+inline void drawPixelBox(Rectangle rec, Color bg, Color border, float borderPx = 3.0f) {
+    if (borderPx < 2.0f) borderPx = 2.0f;
+    DrawRectangleRec(rec, bg);
+    DrawRectangleLinesEx(rec, borderPx, border);
+
+    // Subtle dark gap + inner hairline gives classic retro RPG box depth
+    if (rec.width > borderPx * 6.0f && rec.height > borderPx * 6.0f) {
+        Color inner = border;
+        inner.a = (unsigned char)(border.a * 0.35f);
+        float inset = borderPx + 2.0f;
+        DrawRectangleLinesEx(
+            {rec.x + inset, rec.y + inset, rec.width - inset * 2.0f, rec.height - inset * 2.0f},
+            1.0f, inner
+        );
     }
-    return {GetFontDefault(), false};
+}
+
+// Simple fullscreen black fade overlay (alpha: 0.0 = fully visible, 1.0 = fully black).
+inline void drawFadeOverlay(int w, int h, float alpha) {
+    if (alpha <= 0.001f) return;
+    if (alpha > 1.0f) alpha = 1.0f;
+    DrawRectangle(0, 0, w, h, {0, 0, 0, (unsigned char)(alpha * 255.0f)});
 }

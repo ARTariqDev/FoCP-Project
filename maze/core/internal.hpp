@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../highscores.hpp"
 #include "../levels.hpp"
 #include "../maze.hpp"
 #include "config.hpp"
@@ -156,12 +157,12 @@ struct MazeGameState {
     GamePhase phase = GamePhase::PLAYING;
     int keysCollected = 0;
     int luresRemaining = 3;
-    float timeRemaining = 65.0f;
-    int lastWholeSecond = 65;
+    float timeElapsed = 0.0f;
+    HighScoreData highScores{};
+    bool newBestTime = false;
     int stepCounter = 0;
     int monsterStepCounter = 0;
 
-    bool timeExpired = false;
     float jumpscareTimer = 0.0f;
     float heartbeatTimer = 0.0f;
     float chestRetryCooldown = 0.0f;
@@ -174,6 +175,7 @@ struct MazeGameState {
     bool externalWindowClosed = false;
 
     bool lanternEnabled = true;
+    float levelFadeTimer = 0.0f;
     bool debugMode = false;
     bool timerPaused = false;
     bool draggingSpeedSlider = false;

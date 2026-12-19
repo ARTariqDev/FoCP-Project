@@ -97,9 +97,9 @@ MazeTextures loadMazeTextures() {
     };
 
     for (int i = 0; i < MONSTER_STAGE_COUNT; i++) {
-        tex.monsterSheets[i] = loadSprite(sheetPaths[i], i == 0 ? TEXTURE_FILTER_POINT : TEXTURE_FILTER_BILINEAR);
-        tex.jumpscare1[i] = loadSprite(scare1Paths[i], TEXTURE_FILTER_BILINEAR);
-        tex.jumpscare2[i] = loadSprite(scare2Paths[i], TEXTURE_FILTER_BILINEAR);
+        tex.monsterSheets[i] = loadSprite(sheetPaths[i], TEXTURE_FILTER_POINT);
+        tex.jumpscare1[i] = loadSprite(scare1Paths[i], TEXTURE_FILTER_POINT);
+        tex.jumpscare2[i] = loadSprite(scare2Paths[i], TEXTURE_FILTER_POINT);
     }
 
     tex.lanternOverlay = createLanternOverlay(LANTERN_TEX_SIZE);

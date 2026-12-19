@@ -293,9 +293,7 @@ void drawEndOverlay(const MazeGameState& state, int viewW, int viewH, float uiSc
     if (state.phase == GamePhase::GAME_OVER) {
         DrawRectangle(0, 0, viewW, viewH, {8, 2, 4, 215});
 
-        const char* title = state.timeExpired
-            ? "TIME EXPIRED - CLAIMED BY THE DARK"
-            : "CAPTURED BY THE STALKER";
+        const char* title = "CAPTURED BY THE STALKER";
         const char* summary = TextFormat("Level %d / %d  |  Keys Recovered: %d / %d",
                                          state.currentLevel, MAX_LEVELS,
                                          state.keysCollected, state.maze.getTotalChests());
@@ -314,16 +312,22 @@ void drawEndOverlay(const MazeGameState& state, int viewW, int viewH, float uiSc
         DrawRectangle(0, 0, viewW, viewH, {4, 10, 12, 205});
 
         LevelConfig nextCfg = getLevelConfig(state.currentLevel + 1);
-        int remSec = (int)ceilf(state.timeRemaining);
-        if (remSec < 0) remSec = 0;
+        int elapSec = (int)floorf(state.timeElapsed);
+        if (elapSec < 0) elapSec = 0;
+        float best = state.highScores.levelBestTimes[state.currentLevel - 1];
+        const char* bestStr = (best > 0.0f)
+            ? TextFormat("%02d:%02d", (int)floorf(best) / 60, (int)floorf(best) % 60)
+            : "--:--";
 
-        const char* title = TextFormat("LEVEL %d CLEARED!", state.currentLevel);
+        const char* title = state.newBestTime
+            ? TextFormat("LEVEL %d CLEARED!  -  NEW BEST!", state.currentLevel)
+            : TextFormat("LEVEL %d CLEARED!", state.currentLevel);
         const char* summary = TextFormat(
-            "Time Left: %02d:%02d   |   Next: Level %d (%dx%d maze, %d chest%s, %d lures)",
-            remSec / 60, remSec % 60,
+            "Time: %02d:%02d   |   Best: %s   |   Next: Level %d (%dx%d, %d chest%s)",
+            elapSec / 60, elapSec % 60,
+            bestStr,
             nextCfg.level, nextCfg.rows, nextCfg.cols,
-            nextCfg.chestCount, nextCfg.chestCount == 1 ? "" : "s",
-            nextCfg.lureCount
+            nextCfg.chestCount, nextCfg.chestCount == 1 ? "" : "s"
         );
         const char* prompt = TextFormat("Press ENTER to Descend to Level %d",
                                         state.currentLevel + 1);
@@ -340,8 +344,11 @@ void drawEndOverlay(const MazeGameState& state, int viewW, int viewH, float uiSc
         DrawRectangle(0, 0, viewW, viewH, {5, 8, 12, 215});
 
         const char* title = "ALL 10 CONFESSIONS COMPLETE - DAWN FOR JULIAN & CLARA";
-        const char* sub = "You faced every truth and freed both souls from purgatory. "
-                          "Press ENTER or R to play again.";
+        float overall = state.highScores.overallBestTime;
+        const char* sub = (overall > 0.0f)
+            ? TextFormat("Overall Best (All 10 Levels): %02d:%02d   |   ENTER / R: Play Again",
+                         (int)floorf(overall) / 60, (int)floorf(overall) % 60)
+            : "You faced every truth and freed both souls from purgatory. Press ENTER or R to play again.";
         int titleFont = (int)roundf(38.0f * uiScale);
         int subFont = (int)roundf(20.0f * uiScale);
         drawCenteredText(title, viewW, viewH / 2 - titleFont,

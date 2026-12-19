@@ -17,28 +17,31 @@ static Font tryLoadFont(const char* const* paths, int count, int baseSize, bool*
 }
 
 void loadFonts(PenaltyAssets& a) {
-    // horror display font from the shared repo assets, falling back to serif
-    const char* titlePaths[] = {
-        "assets/rythm/horror_font.ttf",
-        "../assets/rythm/horror_font.ttf",
-        "C:/Windows/Fonts/georgiab.ttf",
-        "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
+    // Shared Undertale/Omori-style pixel font so Penalty matches the rest of the game
+    const char* pixelPaths[] = {
+        "assets/pixel_font.fnt",
+        "../assets/pixel_font.fnt"
     };
-    // readable serif for HUD labels and cues
-    const char* uiPaths[] = {
-        "C:/Windows/Fonts/georgiab.ttf",
-        "C:/Windows/Fonts/georgia.ttf",
-        "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
-        "/System/Library/Fonts/Supplemental/Georgia.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
+    for (int i = 0; i < 2; i++) {
+        if (!FileExists(pixelPaths[i])) continue;
+        Font f = LoadFont(pixelPaths[i]);
+        if (f.texture.id > 0) {
+            SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
+            a.titleFont = f;
+            a.hasTitleFont = true;
+            // uiFont reuses the same pixel texture cleanly (only titleFont is unloaded)
+            a.uiFont = f;
+            a.hasUiFont = false;
+            return;
+        }
+    }
+
+    const char* fallbackPaths[] = {
         "assets/rythm/horror_font.ttf",
         "../assets/rythm/horror_font.ttf"
     };
-
-    a.titleFont = tryLoadFont(titlePaths, 5, 72, &a.hasTitleFont);
-    a.uiFont    = tryLoadFont(uiPaths,    8, 48, &a.hasUiFont);
+    a.titleFont = tryLoadFont(fallbackPaths, 2, 72, &a.hasTitleFont);
+    a.uiFont    = tryLoadFont(fallbackPaths, 2, 48, &a.hasUiFont);
 }
 
 void unloadFonts(PenaltyAssets& a) {

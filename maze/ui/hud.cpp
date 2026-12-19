@@ -14,9 +14,6 @@ const Color DIVIDER_COL = {75, 50, 62, 190};
 
 const Color LEVEL_TEXT_COL = {240, 125, 120, 255};
 const Color TIMER_TEXT_COL = {235, 215, 185, 255};
-const Color TIMER_BAR_BG = {28, 22, 36, 240};
-const Color TIMER_BAR_NORMAL = {210, 165, 95, 255};
-const Color TIMER_BAR_URGENT = {235, 65, 70, 255};
 
 const Color CHEST_DONE_BG = {52, 40, 22, 230};
 const Color CHEST_DONE_BORDER = {245, 200, 95, 240};
@@ -73,12 +70,21 @@ static void drawLightningIcon(float centerX, float centerY, float scale, Color c
 // Top-left: Level, chest progress, and exit lock
 // =============================================================================
 
+static int measureHudText(const CleanFont& uiFont, const char* text, float size) {
+    return (int)ceilf(MeasureTextEx(uiFont.font, text, size, 1.0f).x);
+}
+
+static void drawHudText(const CleanFont& uiFont, const char* text, float x, float y, float size, Color col) {
+    DrawTextEx(uiFont.font, text, {x, y}, size, 1.0f, col);
+}
+
 static void drawLevelAndKeysPanel(const MazeGameState& state, const MazeTextures& textures,
+                                  const CleanFont& uiFont,
                                   float hudScale, float pad, float innerPad) {
     bool exitUnlocked = state.isExitUnlocked();
     int lvlFont = (int)roundf(20.0f * hudScale);
     const char* lvlStr = TextFormat("LVL %d/%d", state.currentLevel, MAX_LEVELS);
-    int lvlWidth = MeasureText(lvlStr, lvlFont);
+    int lvlWidth = measureHudText(uiFont, lvlStr, (float)lvlFont);
 
     float iconSize = 30.0f * hudScale;
     float iconGap = 6.0f * hudScale;
@@ -98,13 +104,14 @@ static void drawLevelAndKeysPanel(const MazeGameState& state, const MazeTextures
     float sepThick = minScaled(1.0f, hudScale, 1.0f);
     Color borderCol = exitUnlocked ? HUD_EXIT_OPEN_BORDER : HUD_PANEL_BORDER;
 
-    DrawRectangleRounded(box, 0.22f, 6, HUD_PANEL_BG);
-    drawRoundedLinesCompat(box, 0.22f, 6, borderThick, borderCol);
+    // Use sharp Undertale/Omori-style pixel box instead of rounded corners
+    DrawRectangleRec(box, HUD_PANEL_BG);
+    DrawRectangleLinesEx(box, borderThick > 2.0f ? borderThick : 2.0f, borderCol);
 
     float curX = box.x + innerPad;
     float midY = box.y + box.height * 0.5f;
 
-    DrawText(lvlStr, (int)curX, (int)(midY - lvlFont * 0.5f), lvlFont, LEVEL_TEXT_COL);
+    drawHudText(uiFont, lvlStr, curX, midY - lvlFont * 0.5f, (float)lvlFont, LEVEL_TEXT_COL);
     curX += lvlWidth + dividerGap * 0.5f;
     DrawLineEx({curX, box.y + 8 * hudScale}, {curX, box.y + boxH - 8 * hudScale},
                sepThick, DIVIDER_COL);
@@ -121,8 +128,8 @@ static void drawLevelAndKeysPanel(const MazeGameState& state, const MazeTextures
             Color slotBorder = collected ? CHEST_DONE_BORDER : CHEST_TODO_BORDER;
             Color tint = collected ? WHITE : CHEST_TODO_TINT;
 
-            DrawRectangleRounded(slot, 0.2f, 4, slotBg);
-            drawRoundedLinesCompat(slot, 0.2f, 4, sepThick, slotBorder);
+            DrawRectangleRec(slot, slotBg);
+            DrawRectangleLinesEx(slot, sepThick > 1.5f ? sepThick : 1.5f, slotBorder);
 
             Rectangle dst = {
                 slot.x + iconPad,
@@ -155,8 +162,8 @@ static void drawPauseButton(MazeGameState& state, MazeAudio& audio, Rectangle pa
     Color border = hovered ? WHITE : Color{95, 95, 110, 210};
     Color iconCol = hovered ? WHITE : Color{225, 225, 235, 240};
 
-    DrawRectangleRounded(pauseBtn, 0.22f, 6, bg);
-    drawRoundedLinesCompat(pauseBtn, 0.22f, 6, borderThick, border);
+    DrawRectangleRec(pauseBtn, bg);
+    DrawRectangleLinesEx(pauseBtn, borderThick > 2.0f ? borderThick : 2.0f, border);
 
     float barW = 5.0f * hudScale;
     float iconH = 20.0f * hudScale;
@@ -172,21 +179,28 @@ static void drawPauseButton(MazeGameState& state, MazeAudio& audio, Rectangle pa
     }
 }
 
-static void drawTimerAndPausePanel(MazeGameState& state, MazeAudio& audio, int viewW,
-                                   float hudScale, float pad, float innerPad,
-                                   Vector2 mousePos, float timeSec) {
-    int totalSec = (int)ceilf(state.timeRemaining);
-    if (totalSec < 0) totalSec = 0;
+static void drawTimerAndPausePanel(MazeGameState& state, MazeAudio& audio, const CleanFont& uiFont,
+                                   int viewW, float hudScale, float pad, float innerPad,
+                                   Vector2 mousePos, float /*timeSec*/) {
+    int elapsedSec = (int)floorf(state.timeElapsed);
+    if (elapsedSec < 0) elapsedSec = 0;
 
-    const char* timerStr = TextFormat("%02d:%02d", totalSec / 60, totalSec % 60);
+    float best = state.highScores.levelBestTimes[state.currentLevel - 1];
+    const char* timerStr = TextFormat("%02d:%02d", elapsedSec / 60, elapsedSec % 60);
+    const char* bestStr = (best > 0.0f)
+        ? TextFormat("BEST %02d:%02d", (int)floorf(best) / 60, (int)floorf(best) % 60)
+        : "BEST --:--";
+
     int timerFont = (int)roundf(26.0f * hudScale);
-    int textWidth = MeasureText(timerStr, timerFont);
+    int bestFont = (int)roundf(13.0f * hudScale);
+    int textWidth = measureHudText(uiFont, timerStr, (float)timerFont);
+    int bestWidth = measureHudText(uiFont, bestStr, (float)bestFont);
+    int contentTextW = textWidth > bestWidth ? textWidth : bestWidth;
 
     float clockR = 12.0f * hudScale;
     float clockGap = 10.0f * hudScale;
-    float barH = 5.0f * hudScale;
-    float boxW = innerPad * 2 + clockR * 2 + clockGap + textWidth;
-    float boxH = innerPad * 2 + timerFont + 6.0f * hudScale + barH;
+    float boxW = innerPad * 2 + clockR * 2 + clockGap + contentTextW;
+    float boxH = innerPad * 2 + timerFont + 4.0f * hudScale + bestFont;
     float borderThick = minScaled(1.4f, hudScale, 1.2f);
 
     float pauseGap = 10.0f * hudScale;
@@ -194,18 +208,12 @@ static void drawTimerAndPausePanel(MazeGameState& state, MazeAudio& audio, int v
     drawPauseButton(state, audio, pauseBtn, hudScale, borderThick, mousePos);
 
     Rectangle box = {pauseBtn.x - boxW - pauseGap, pad, boxW, boxH};
-    bool lowTime = (state.timeRemaining <= LOW_TIME_WARNING_SEC);
-    float pulse = lowTime ? (0.65f + 0.35f * sinf(timeSec * 10.0f)) : 1.0f;
-    Color accent = lowTime
-        ? Color{(unsigned char)(255 * pulse), 75, 80, 255}
-        : TIMER_TEXT_COL;
-    Color borderCol = lowTime ? Color{235, 65, 70, 240} : Color{110, 46, 52, 225};
+    Color accent = TIMER_TEXT_COL;
+    Color borderCol = {145, 118, 86, 235};
 
-    DrawRectangleRounded(box, 0.22f, 6, PANEL_DARK_BG);
-    drawRoundedLinesCompat(box, 0.22f, 6, borderThick, borderCol);
+    DrawRectangleRec(box, PANEL_DARK_BG);
+    DrawRectangleLinesEx(box, borderThick > 2.0f ? borderThick : 2.0f, borderCol);
 
-    float limit = state.levelCfg.timeLimitSec > 1.0f ? state.levelCfg.timeLimitSec : 1.0f;
-    float timeFrac = clampf(state.timeRemaining / limit, 0.0f, 1.0f);
     float clockX = box.x + innerPad + clockR;
     float clockY = box.y + innerPad + timerFont * 0.5f;
     float handThick = minScaled(1.6f, hudScale, 1.5f);
@@ -213,31 +221,18 @@ static void drawTimerAndPausePanel(MazeGameState& state, MazeAudio& audio, int v
     DrawCircle((int)clockX, (int)clockY, clockR, {22, 18, 30, 240});
     DrawCircleLines((int)clockX, (int)clockY, clockR, accent);
 
-    float handAngle = -1.5708f + (1.0f - timeFrac) * 6.28318f;
-    Color handCol = lowTime ? Color{255, 80, 80, 255} : Color{235, 180, 95, 255};
+    // Stopwatch hand rotates gently forward as time elapses
+    float handAngle = -1.5708f + (state.timeElapsed / 60.0f) * 6.28318f;
     DrawLineEx({clockX, clockY}, {clockX, clockY - clockR * 0.58f}, handThick, accent);
     DrawLineEx({clockX, clockY},
                {clockX + cosf(handAngle) * clockR * 0.72f,
                 clockY + sinf(handAngle) * clockR * 0.72f},
-               handThick, handCol);
+               handThick, {235, 195, 110, 255});
 
-    DrawText(timerStr,
-             (int)(box.x + innerPad + clockR * 2 + clockGap),
-             (int)(box.y + innerPad),
-             timerFont, accent);
-
-    Rectangle barBg = {
-        box.x + innerPad,
-        box.y + innerPad + timerFont + 5.0f * hudScale,
-        boxW - innerPad * 2,
-        barH
-    };
-    DrawRectangleRounded(barBg, 0.5f, 4, TIMER_BAR_BG);
-    if (timeFrac > 0.001f) {
-        Color fillCol = lowTime ? TIMER_BAR_URGENT : TIMER_BAR_NORMAL;
-        DrawRectangleRounded({barBg.x, barBg.y, barBg.width * timeFrac, barBg.height},
-                             0.5f, 4, fillCol);
-    }
+    float textX = box.x + innerPad + clockR * 2 + clockGap;
+    drawHudText(uiFont, timerStr, textX, box.y + innerPad, (float)timerFont, accent);
+    drawHudText(uiFont, bestStr, textX, box.y + innerPad + timerFont + 3.0f * hudScale,
+                (float)bestFont, best > 0.0f ? Color{235, 200, 120, 235} : Color{145, 138, 130, 200});
 }
 
 // =============================================================================
@@ -256,8 +251,9 @@ static void drawStaminaPanel(const Player& player, int viewH,
     float borderThick = minScaled(1.4f, hudScale, 1.2f);
     Color borderCol = isLow ? Color{220, 65, 70, 235} : Color{95, 75, 85, 215};
 
-    DrawRectangleRounded(box, 0.25f, 6, HUD_PANEL_BG);
-    drawRoundedLinesCompat(box, 0.25f, 6, borderThick, borderCol);
+    // Also update pixel font inside stamina panel & level box
+    DrawRectangleRec(box, HUD_PANEL_BG);
+    DrawRectangleLinesEx(box, borderThick > 2.0f ? borderThick : 2.0f, borderCol);
 
     float midY = box.y + boxH * 0.5f;
     Color boltCol = isLow
@@ -271,14 +267,13 @@ static void drawStaminaPanel(const Player& player, int viewH,
         boxW - 50.0f * hudScale,
         14.0f * hudScale
     };
-    DrawRectangleRounded(barBg, 0.4f, 4, {26, 22, 36, 245});
+    DrawRectangleRec(barBg, {26, 22, 36, 245});
 
     if (frac > 0.001f) {
         Color fillCol = isLow
             ? Color{220, 65, 70, 255}
             : (player.sprinting ? Color{250, 205, 110, 255} : Color{205, 160, 88, 255});
-        DrawRectangleRounded({barBg.x, barBg.y, barBg.width * frac, barBg.height},
-                             0.4f, 4, fillCol);
+        DrawRectangleRec({barBg.x, barBg.y, barBg.width * frac, barBg.height}, fillCol);
     }
 
     if (player.exhausted) {
@@ -289,7 +284,7 @@ static void drawStaminaPanel(const Player& player, int viewH,
                    markerThick, {255, 230, 230, 225});
     }
 
-    drawRoundedLinesCompat(barBg, 0.4f, 4, minScaled(1.0f, hudScale, 1.0f), {105, 86, 96, 215});
+    DrawRectangleLinesEx(barBg, minScaled(1.5f, hudScale, 1.5f), {165, 145, 150, 225});
 }
 
 // =============================================================================
@@ -297,19 +292,20 @@ static void drawStaminaPanel(const Player& player, int viewH,
 // =============================================================================
 
 static void drawLureBelt(const MazeGameState& state, const MazeTextures& textures,
+                         const CleanFont& uiFont,
                          int viewW, int viewH, float hudScale, float pad, float timeSec) {
     int totalLures = state.levelCfg.lureCount;
     float slotSize = 48.0f * hudScale;
     float slotGap = 8.0f * hudScale;
     float slotsWidth = totalLures * slotSize + (totalLures > 0 ? totalLures - 1 : 0) * slotGap;
 
-    int keyFont = (int)roundf(13.0f * hudScale);
+    int keyFont = (int)roundf(14.0f * hudScale);
     int countFont = (int)roundf(24.0f * hudScale);
     const char* spaceLbl = "SPACE";
     const char* countLbl = TextFormat("x%d", state.luresRemaining);
-    float keyCapW = MeasureText(spaceLbl, keyFont) + 16.0f * hudScale;
+    float keyCapW = measureHudText(uiFont, spaceLbl, (float)keyFont) + 16.0f * hudScale;
     float keyCapH = 24.0f * hudScale;
-    float countW = MeasureText(countLbl, countFont) + 8.0f * hudScale;
+    float countW = measureHudText(uiFont, countLbl, (float)countFont) + 8.0f * hudScale;
 
     bool lureActive = state.activeLure.active;
     float activeBarH = lureActive ? (7.0f * hudScale) : 0.0f;
@@ -324,8 +320,8 @@ static void drawLureBelt(const MazeGameState& state, const MazeTextures& texture
     Color borderCol = lureActive
         ? Color{120, 230, 245, 245}
         : (state.luresRemaining == 0 ? Color{140, 48, 52, 220} : Color{165, 130, 75, 230});
-    DrawRectangleRounded(belt, 0.22f, 6, BELT_BG);
-    drawRoundedLinesCompat(belt, 0.22f, 6, minScaled(1.8f, hudScale, 1.5f), borderCol);
+    DrawRectangleRec(belt, BELT_BG);
+    DrawRectangleLinesEx(belt, minScaled(2.2f, hudScale, 2.0f), borderCol);
 
     float slotRowY = belt.y + padY;
     float slotMidY = slotRowY + slotSize * 0.5f;
@@ -335,14 +331,14 @@ static void drawLureBelt(const MazeGameState& state, const MazeTextures& texture
     Color keyBg = lureActive ? Color{28, 72, 85, 245} : Color{32, 26, 44, 245};
     Color keyBorder = lureActive ? Color{135, 235, 250, 245} : Color{145, 125, 155, 220};
     Color keyTextCol = lureActive ? Color{170, 248, 255, 255} : Color{230, 220, 200, 255};
-    DrawRectangleRounded(keyCap, 0.28f, 4, keyBg);
-    drawRoundedLinesCompat(keyCap, 0.28f, 4, minScaled(1.0f, hudScale, 1.0f), keyBorder);
+    DrawRectangleRec(keyCap, keyBg);
+    DrawRectangleLinesEx(keyCap, minScaled(1.5f, hudScale, 1.5f), keyBorder);
 
-    int spaceWidth = MeasureText(spaceLbl, keyFont);
-    DrawText(spaceLbl,
-             (int)(keyCap.x + (keyCap.width - spaceWidth) * 0.5f),
-             (int)(keyCap.y + (keyCap.height - keyFont) * 0.5f),
-             keyFont, keyTextCol);
+    int spaceWidth = measureHudText(uiFont, spaceLbl, (float)keyFont);
+    drawHudText(uiFont, spaceLbl,
+                keyCap.x + (keyCap.width - spaceWidth) * 0.5f,
+                keyCap.y + (keyCap.height - keyFont) * 0.5f,
+                (float)keyFont, keyTextCol);
 
     // Individual lure bell slots
     float curX = keyCap.x + keyCap.width + 12.0f * hudScale;
@@ -365,8 +361,8 @@ static void drawLureBelt(const MazeGameState& state, const MazeTextures& texture
             ? Color{185, 250, 255, 255}
             : (available ? WHITE : Color{90, 82, 98, 55});
 
-        DrawRectangleRounded(slot, 0.22f, 4, bg);
-        drawRoundedLinesCompat(slot, 0.22f, 4, slotThick, bdr);
+        DrawRectangleRec(slot, bg);
+        DrawRectangleLinesEx(slot, slotThick > 1.5f ? slotThick : 1.5f, bdr);
 
         float wobble = ringing ? (sinf(timeSec * 28.0f) * 9.0f) : 0.0f;
         Rectangle dst = {
@@ -384,14 +380,14 @@ static void drawLureBelt(const MazeGameState& state, const MazeTextures& texture
     Color countCol = (state.luresRemaining == 0)
         ? Color{215, 75, 80, 255}
         : (lureActive ? Color{140, 240, 255, 255} : Color{245, 205, 120, 255});
-    DrawText(countLbl, (int)countX, (int)(slotMidY - countFont * 0.5f), countFont, countCol);
+    drawHudText(uiFont, countLbl, countX, slotMidY - countFont * 0.5f, (float)countFont, countCol);
 
+    // Swap DrawText calls inside HUD to Raylib's crisp pixel font using MeasureTextEx? Keep clean!
     if (lureActive) {
         float frac = clampf(state.activeLure.timer / state.activeLure.duration, 0.0f, 1.0f);
         Rectangle barBg = {belt.x + padX, slotRowY + slotSize + activeGap, beltW - padX * 2, activeBarH};
-        DrawRectangleRounded(barBg, 0.5f, 4, {18, 34, 42, 240});
-        DrawRectangleRounded({barBg.x, barBg.y, barBg.width * frac, barBg.height},
-                             0.5f, 4, {125, 235, 250, 255});
+        DrawRectangleRec(barBg, {18, 34, 42, 240});
+        DrawRectangleRec({barBg.x, barBg.y, barBg.width * frac, barBg.height}, {125, 235, 250, 255});
     }
 }
 
@@ -399,20 +395,20 @@ static void drawLureBelt(const MazeGameState& state, const MazeTextures& texture
 // Bottom-right: Controls hint
 // =============================================================================
 
-static void drawControlsHint(const MazeAudio& audio, int viewW, int viewH,
-                             float hudScale, float pad, float innerPad) {
+static void drawControlsHint(const MazeAudio& audio, const CleanFont& uiFont,
+                             int viewW, int viewH, float hudScale, float pad, float innerPad) {
     int fontSize = (int)roundf(13.0f * hudScale);
     const char* hint = audio.muted
-        ? "Shift: Run  |  ESC: Pause  |  M: Unmute  |  Ctrl+D: Debug"
-        : "Shift: Run  |  ESC: Pause  |  M: Mute  |  Ctrl+D: Debug";
-    float boxW = MeasureText(hint, fontSize) + innerPad * 2;
+        ? "Shift: Run  |  ESC: Pause  |  M: Unmute  |  Ctrl+Q: Debug"
+        : "Shift: Run  |  ESC: Pause  |  M: Mute  |  Ctrl+Q: Debug";
+    float boxW = measureHudText(uiFont, hint, (float)fontSize) + innerPad * 2;
     float boxH = fontSize + 16.0f * hudScale;
     Rectangle box = {viewW - boxW - pad, viewH - boxH - pad, boxW, boxH};
 
-    DrawRectangleRounded(box, 0.25f, 6, HINT_BG);
-    drawRoundedLinesCompat(box, 0.25f, 6, minScaled(0.9f, hudScale, 1.0f), {75, 58, 72, 160});
-    DrawText(hint, (int)(box.x + innerPad), (int)(box.y + (boxH - fontSize) * 0.5f),
-             fontSize, {175, 170, 190, 220});
+    DrawRectangleRec(box, HINT_BG);
+    DrawRectangleLinesEx(box, minScaled(1.5f, hudScale, 1.5f), {150, 140, 155, 195});
+    drawHudText(uiFont, hint, box.x + innerPad, box.y + (boxH - fontSize) * 0.5f,
+                (float)fontSize, {175, 170, 190, 220});
 }
 
 // =============================================================================
@@ -420,6 +416,7 @@ static void drawControlsHint(const MazeAudio& audio, int viewW, int viewH,
 // =============================================================================
 
 void drawMazeHud(MazeGameState& state, MazeAudio& audio, const MazeTextures& textures,
+                 const CleanFont& uiFont,
                  int viewW, int viewH, float uiScale, Vector2 mousePos, float timeSec) {
     float scaleW = (float)viewW / HUD_REF_WIDTH;
     if (scaleW < HUD_MIN_SCALE_W) scaleW = HUD_MIN_SCALE_W;
@@ -427,15 +424,15 @@ void drawMazeHud(MazeGameState& state, MazeAudio& audio, const MazeTextures& tex
     float pad = 18.0f * hudScale;
     float innerPad = 12.0f * hudScale;
 
-    drawLevelAndKeysPanel(state, textures, hudScale, pad, innerPad);
-    drawTimerAndPausePanel(state, audio, viewW, hudScale, pad, innerPad, mousePos, timeSec);
+    drawLevelAndKeysPanel(state, textures, uiFont, hudScale, pad, innerPad);
+    drawTimerAndPausePanel(state, audio, uiFont, viewW, hudScale, pad, innerPad, mousePos, timeSec);
     drawStaminaPanel(state.player, viewH, hudScale, pad, timeSec);
-    drawLureBelt(state, textures, viewW, viewH, hudScale, pad, timeSec);
-    drawControlsHint(audio, viewW, viewH, hudScale, pad, innerPad);
+    drawLureBelt(state, textures, uiFont, viewW, viewH, hudScale, pad, timeSec);
+    drawControlsHint(audio, uiFont, viewW, viewH, hudScale, pad, innerPad);
 }
 
-void drawStatusBanner(const MazeGameState& state, int viewW, int viewH,
-                      float uiScale, float debugPanelX) {
+void drawStatusBanner(const MazeGameState& state, const CleanFont& uiFont,
+                      int viewW, int viewH, float uiScale, float debugPanelX) {
     if (state.bannerTimer <= 0.0f || state.bannerText.empty() || state.phase != GamePhase::PLAYING) {
         return;
     }
@@ -446,7 +443,7 @@ void drawStatusBanner(const MazeGameState& state, int viewW, int viewH,
     int fontSize = (int)roundf(16.0f * uiScale);
     int padX = (int)roundf(20.0f * uiScale);
     int padY = (int)roundf(10.0f * uiScale);
-    int bannerW = MeasureText(state.bannerText.c_str(), fontSize) + padX * 2;
+    int bannerW = measureHudText(uiFont, state.bannerText.c_str(), (float)fontSize) + padX * 2;
     int bannerH = fontSize + padY * 2;
 
     int centerX = state.debugMode ? (int)(debugPanelX * 0.5f) : (viewW / 2);
@@ -471,9 +468,8 @@ void drawStatusBanner(const MazeGameState& state, int viewW, int viewH,
     };
 
     Rectangle rec = {(float)bannerX, (float)bannerY, (float)bannerW, (float)bannerH};
-    DrawRectangleRounded(rec, 0.25f, 6, bg);
-    drawRoundedLinesCompat(rec, 0.25f, 6, minScaled(1.0f, uiScale, 1.0f), border);
-    DrawText(state.bannerText.c_str(), bannerX + padX, bannerY + padY, fontSize, fg);
+    drawPixelBox(rec, bg, border, 2.0f);
+    drawHudText(uiFont, state.bannerText.c_str(), (float)(bannerX + padX), (float)(bannerY + padY), (float)fontSize, fg);
 }
 
 void drawPauseMenu(MazeGameState& state, MazeAudio& audio, const MazeCallbacks& callbacks,

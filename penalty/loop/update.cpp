@@ -1,4 +1,5 @@
 #include "../internal.hpp"
+#include "../../debug/debug_ui.hpp"
 
 #include <cmath>
 
@@ -70,7 +71,7 @@ PenaltyOutcome UpdatePenalty(PenaltyState* state, const PenaltyAssets* assets, f
     s.totalElapsed += dt;
     s.phaseTimer   += dt;
 
-    if (IsKeyPressed(KEY_F1)) s.showDebugOverlay = !s.showDebugOverlay;
+    if (IsDebugTogglePressed(true)) s.showDebugOverlay = !s.showDebugOverlay;
     if (IsKeyPressed(KEY_ESCAPE)) {
         // escape first backs out of a passage, then leaves
         if (s.phase == PENALTY_PHASE_ACTIVE && s.currentView != VIEW_CELL) switchView(s, assets, VIEW_CELL);

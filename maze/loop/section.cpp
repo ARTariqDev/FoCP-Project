@@ -26,12 +26,11 @@ static Vector2 getScaledMousePosition(int viewW, int viewH) {
     return mouse;
 }
 
-static void triggerJumpscare(MazeGameState& state, MazeAudio& audio, bool fromTimeout) {
+static void triggerJumpscare(MazeGameState& state, MazeAudio& audio) {
     if (state.phase == GamePhase::JUMPSCARE || state.phase == GamePhase::GAME_OVER) {
         return;
     }
     state.phase = GamePhase::JUMPSCARE;
-    state.timeExpired = fromTimeout;
     state.jumpscareTimer = JUMPSCARE_DURATION;
     state.activeLure.active = false;
     state.activeLure.timer = 0.0f;
@@ -72,13 +71,14 @@ static void loadLevel(MazeGameState& state, MazeAudio& audio, int lvl) {
 
     state.keysCollected = 0;
     state.luresRemaining = state.levelCfg.lureCount;
-    state.timeRemaining = state.levelCfg.timeLimitSec;
-    state.lastWholeSecond = (int)ceilf(state.timeRemaining);
-    state.timeExpired = false;
+    state.timeElapsed = 0.0f;
+    state.newBestTime = false;
+    state.highScores = LoadHighScores();
     state.jumpscareTimer = 0.0f;
     state.heartbeatTimer = 0.0f;
     state.phase = GamePhase::PLAYING;
     state.snapCamera = true;
+    state.levelFadeTimer = 0.55f;
 
     state.camera.target = state.player.pos;
     state.camera.rotation = 0.0f;
@@ -110,7 +110,7 @@ static void restartCurrentLevel(MazeGameState& state, MazeAudio& audio) {
 static void handleGlobalInput(MazeGameState& state, MazeAudio& audio, bool shiftDown) {
     bool ctrlDown = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
 
-    if (ctrlDown && IsKeyPressed(KEY_D)) {
+    if ((ctrlDown && IsKeyPressed(KEY_Q)) || IsKeyPressed(KEY_F1)) {
         state.debugMode = !state.debugMode;
         state.draggingSpeedSlider = false;
         state.snapCamera = true;
@@ -210,7 +210,7 @@ static void updateMonsterAndAudio(MazeGameState& state, MazeAudio& audio, float 
     state.monsterHasLos = events.hasLos;
 
     if (events.capturedPlayer) {
-        triggerJumpscare(state, audio, false);
+        triggerJumpscare(state, audio);
         return;
     }
 
@@ -262,20 +262,7 @@ static void updateGameplay(MazeGameState& state, MazeAudio& audio, const MazeCal
     }
 
     if (!state.timerPaused) {
-        state.timeRemaining -= dt;
-        if (state.timeRemaining < 0.0f) state.timeRemaining = 0.0f;
-
-        int wholeSec = (int)ceilf(state.timeRemaining);
-        if (wholeSec < state.lastWholeSecond) {
-            state.lastWholeSecond = wholeSec;
-            if (wholeSec > 0 && wholeSec <= (int)LOW_TIME_WARNING_SEC) {
-                PlaySound(audio.timerTick);
-            }
-        }
-        if (state.timeRemaining <= 0.0f) {
-            triggerJumpscare(state, audio, true);
-            return;
-        }
+        state.timeElapsed += dt;
     }
 
     updateLure(state, audio, dt);
@@ -413,13 +400,17 @@ MazeSessionExit RunMazeSection(int startLevel, const MazeCallbacks& callbacks) {
 
         drawLanternOverlay(state, textures, viewW, viewH, uiScale, timeSec);
 
+        if (state.levelFadeTimer > 0.0f) {
+            state.levelFadeTimer -= dt;
+            if (state.levelFadeTimer < 0.0f) state.levelFadeTimer = 0.0f;
+        }
         if (state.phase != GamePhase::JUMPSCARE) {
             if (state.debugMode) {
                 drawDebugSidebar(state, audio, callbacks, dbg, uiScale, mousePos, loadLevel);
             } else {
-                drawMazeHud(state, audio, textures, viewW, viewH, uiScale, mousePos, timeSec);
+                drawMazeHud(state, audio, textures, pauseSans, viewW, viewH, uiScale, mousePos, timeSec);
             }
-            drawStatusBanner(state, viewW, viewH, uiScale, dbg.panel.x);
+            drawStatusBanner(state, pauseSans, viewW, viewH, uiScale, dbg.panel.x);
         } else {
             drawJumpscareScreen(state, textures, viewW, viewH, uiScale);
         }
@@ -428,6 +419,7 @@ MazeSessionExit RunMazeSection(int startLevel, const MazeCallbacks& callbacks) {
                       viewW, viewH, uiScale, mousePos, restartCurrentLevel);
         drawEndOverlay(state, viewW, viewH, uiScale);
 
+        drawFadeOverlay(viewW, viewH, state.levelFadeTimer / 0.55f);
         EndDrawing();
     }
 

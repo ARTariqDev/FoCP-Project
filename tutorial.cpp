@@ -76,8 +76,8 @@ bool RunTutorialScreen(bool startGameMode) {
     a.playerRunTex = loadTutTex("assets/player_run_sheet.png");
     a.lureTex = loadTutTex("assets/lure.png");
     a.monsterTex = loadTutTex("monster/assets/monster_sheet.png");
-    a.jumpscareTex = loadTutTex("monster/assets/jumpscare_1.png", TEXTURE_FILTER_BILINEAR);
-    a.bedroomTex = loadTutTex("penalty/assets/dungeon_center.png", TEXTURE_FILTER_BILINEAR);
+    a.jumpscareTex = loadTutTex("monster/assets/jumpscare_1.png", TEXTURE_FILTER_POINT);
+    a.bedroomTex = loadTutTex("penalty/assets/dungeon_center.png", TEXTURE_FILTER_POINT);
     a.hollowFaceTex = loadTutTex("penalty/assets/face_hollow.png");
 
     int page = 0;
@@ -185,7 +185,7 @@ bool RunTutorialScreen(bool startGameMode) {
         drawNavBtn(a.sansFont.font, prevBtn, "<  PREV", false, mouse, s);
         drawNavBtn(a.sansFont.font, backBtn, startGameMode ? "BEGIN  [ENTER]" : "BACK  [ESC]", true, mouse, s);
         drawNavBtn(a.sansFont.font, nextBtn, "NEXT  >", false, mouse, s);
-
+        drawFadeOverlay(w, h, t < 0.4f ? 1.0f - (t / 0.4f) : 0.0f);
         EndDrawing();
     }
 
@@ -256,9 +256,8 @@ void drawSheet(Texture2D sheet, int cols, int rows, int col, int row, Rectangle 
 }
 
 void drawCard(Font font, Rectangle card, const char* title, float titleSize, float s) {
-    float thick = 1.3f * s > 1.0f ? 1.3f * s : 1.0f;
-    DrawRectangleRounded(card, 0.07f, 6, {10, 10, 14, 255});
-    drawBorder(card, 0.07f, 6, thick, {55, 55, 65, 255});
+    float thick = 2.5f * s > 2.0f ? 2.5f * s : 2.0f;
+    drawPixelBox(card, {8, 8, 12, 255}, {210, 205, 198, 225}, thick);
     drawCenteredText(font, title, card.x + card.width * 0.5f, card.y + 18.0f * s, titleSize, WHITE, 1.5f);
 }
 
@@ -279,9 +278,9 @@ void drawKey(Font font, Rectangle rec, const char* label, float fontSize, bool l
     Color bdr = lit ? WHITE : Color{95, 95, 110, 255};
     float thick = 1.4f * s > 1.2f ? 1.4f * s : 1.2f;
 
-    DrawRectangleRounded({rec.x, rec.y + 3.0f * s, rec.width, rec.height}, 0.24f, 6, {8, 8, 12, 255});
-    DrawRectangleRounded(rec, 0.24f, 6, bg);
-    drawBorder(rec, 0.24f, 6, thick, bdr);
+    DrawRectangleRec({rec.x, rec.y + 3.0f * s, rec.width, rec.height}, {8, 8, 12, 255});
+    DrawRectangleRec(rec, bg);
+    DrawRectangleLinesEx(rec, thick > 2.0f ? thick : 2.0f, bdr);
 
     Vector2 sz = MeasureTextEx(font, label, fontSize, 0.8f);
     DrawTextEx(font, label, {rec.x + (rec.width - sz.x) * 0.5f, rec.y + (rec.height - sz.y) * 0.5f}, fontSize, 0.8f, fg);
@@ -303,8 +302,8 @@ void drawNavBtn(Font font, Rectangle rec, const char* txt, bool primary, Vector2
     Color bdr = hov ? WHITE : (primary ? Color{180, 180, 195, 255} : Color{75, 75, 88, 255});
     float thick = 1.4f * s > 1.2f ? 1.4f * s : 1.2f;
 
-    DrawRectangleRounded(rec, 0.2f, 6, bg);
-    drawBorder(rec, 0.2f, 6, thick, bdr);
+    DrawRectangleRec(rec, bg);
+    DrawRectangleLinesEx(rec, thick > 2.0f ? thick : 2.0f, bdr);
     drawCenteredText(font, txt, rec.x + rec.width * 0.5f, rec.y + (rec.height - 17.0f * s) * 0.5f, 17.0f * s, hov ? BLACK : WHITE);
 }
 
@@ -399,41 +398,40 @@ void drawChestCard(const TutAssets& a, Rectangle c, float s, float t) {
         DrawRectangleRounded(ms, 0.2f, 4, {22, 22, 28, 255});
         drawFullTex(a.chestTex, {ms.x + 3 * s, ms.y + 3 * s, ms.width - 6 * s, ms.height - 6 * s});
     }
-    drawCenteredText(a.sansFont.font, "0 chests on Lvl 1  ->  up to 5 on Lvl 10",
+    drawCenteredText(a.sansFont.font, "1 chest on Lvl 1-2  ->  up to 5 on Lvl 9-10",
                      c.x + c.width * 0.5f, c.y + c.height - 42.0f * s, 15.0f * s, COL_SOFT);
 }
 
 void drawTimerCard(const TutAssets& a, Rectangle c, float s, float t) {
-    drawCard(a.serifFont.font, c, "BEAT THE CLOCK", 23.0f * s, s);
+    drawCard(a.serifFont.font, c, "BEST TIMES (SPEEDRUN)", 22.0f * s, s);
 
     float clockY = c.y + 104.0f * s;
     float clockR = 34.0f * s;
     float clockCx = c.x + c.width * 0.25f;
-    float blink = 0.65f + 0.35f * sinf(t * 8.0f);
-    Color urgCol = {(unsigned char)(240 * blink), 65, 70, 255};
+    Color goldCol = {235, 200, 120, 255};
 
     DrawCircle((int)clockCx, (int)clockY, clockR, {18, 14, 20, 255});
-    DrawCircleLines((int)clockCx, (int)clockY, clockR, urgCol);
+    DrawCircleLines((int)clockCx, (int)clockY, clockR, goldCol);
     DrawLineEx({clockCx, clockY}, {clockCx, clockY - clockR * 0.58f}, 2.5f * s, WHITE);
-    float ang = -1.57f + t * 1.4f;
-    DrawLineEx({clockCx, clockY}, {clockCx + cosf(ang) * clockR * 0.7f, clockY + sinf(ang) * clockR * 0.7f}, 2.5f * s, urgCol);
-    drawCenteredText(a.sansFont.font, "00:00", clockCx, clockY + clockR + 10.0f * s, 17.0f * s, urgCol);
+    float ang = -1.57f + t * 1.1f;
+    DrawLineEx({clockCx, clockY}, {clockCx + cosf(ang) * clockR * 0.7f, clockY + sinf(ang) * clockR * 0.7f}, 2.5f * s, goldCol);
+    int demoSec = ((int)floorf(t)) % 60;
+    drawCenteredText(a.sansFont.font, TextFormat("00:%02d", demoSec), clockCx, clockY + clockR + 10.0f * s, 17.0f * s, goldCol);
 
-    drawArrow({clockCx + clockR + 12.0f * s, clockY}, {c.x + c.width * 0.54f, clockY}, 3.0f * s, urgCol);
+    drawArrow({clockCx + clockR + 12.0f * s, clockY}, {c.x + c.width * 0.54f, clockY}, 3.0f * s, goldCol);
 
-    Rectangle thumb = {c.x + c.width * 0.56f, clockY - 40.0f * s, c.width * 0.36f, 80.0f * s};
-    drawFullTex(a.jumpscareTex, thumb);
-    DrawRectangleLinesEx(thumb, 1.6f * s, {175, 45, 50, 230});
-    drawCenteredText(a.sansFont.font, "JUMPSCARE", thumb.x + thumb.width * 0.5f, thumb.y + thumb.height + 10.0f * s,
-                     14.0f * s, {225, 110, 115, 255});
+    Rectangle bestBox = {c.x + c.width * 0.56f, clockY - 34.0f * s, c.width * 0.36f, 68.0f * s};
+    drawPixelBox(bestBox, {14, 12, 18, 255}, goldCol, 2.0f);
+    drawCenteredText(a.sansFont.font, "HIGH SCORE", bestBox.x + bestBox.width * 0.5f, bestBox.y + 12.0f * s, 13.0f * s, {215, 195, 155, 255});
+    drawCenteredText(a.sansFont.font, "00:42", bestBox.x + bestBox.width * 0.5f, bestBox.y + 34.0f * s, 20.0f * s, goldCol);
 
     float utilY = c.y + 235.0f * s;
     drawKey(a.sansFont.font, {c.x + 26.0f * s, utilY, 64.0f * s, 32.0f * s}, "ESC", 14.0f * s, false, s);
     DrawTextEx(a.sansFont.font, "Pause / Exit Menu", {c.x + 102.0f * s, utilY + 7.0f * s}, 16.0f * s, 0.8f, COL_TEXT);
     drawKey(a.sansFont.font, {c.x + 26.0f * s, utilY + 44.0f * s, 64.0f * s, 32.0f * s}, "M / L", 14.0f * s, false, s);
     DrawTextEx(a.sansFont.font, "Mute Audio / Toggle Lantern", {c.x + 102.0f * s, utilY + 51.0f * s}, 16.0f * s, 0.8f, COL_TEXT);
-    drawCenteredText(a.sansFont.font, "Escape the outer gate before time runs out",
-                     c.x + c.width * 0.5f, c.y + c.height - 42.0f * s, 15.0f * s, COL_SOFT);
+    drawCenteredText(a.sansFont.font, "No time limit - best times save in highscores.json",
+                     c.x + c.width * 0.5f, c.y + c.height - 42.0f * s, 14.0f * s, COL_SOFT);
 }
 
 void drawStalkerCard(const TutAssets& a, Rectangle c, float s, float t) {
@@ -521,10 +519,11 @@ void drawLureCard(const TutAssets& a, Rectangle c, float s, float t) {
 void drawRhythmCard(const TutAssets& a, Rectangle c, float s, float t) {
     drawCard(a.serifFont.font, c, "RHYTHM RITUAL (CHESTS)", 24.0f * s, s);
 
-    Rectangle hwy = {c.x + 56.0f * s, c.y + 62.0f * s, c.width - 112.0f * s, c.height - 185.0f * s};
+    Rectangle hwy = {c.x + 56.0f * s, c.y + 62.0f * s, c.width - 112.0f * s, c.height - 150.0f * s};
     DrawRectangleRec(hwy, {6, 6, 9, 255});
     float lw = hwy.width / 4.0f;
-    float hitY = hwy.y + hwy.height * 0.78f;
+    float keyH = 42.0f * s;
+    float hitY = hwy.y + hwy.height - keyH * 0.80f;
     Color laneCols[4] = {{140, 34, 46, 75}, {95, 48, 125, 75}, {34, 105, 88, 75}, {160, 98, 38, 75}};
     const char* laneLbls[4] = {"D / 1", "F / 2", "J / 3", "K / 4"};
 
@@ -532,27 +531,29 @@ void drawRhythmCard(const TutAssets& a, Rectangle c, float s, float t) {
     for (int i = 0; i < 4; i++) {
         float lx = hwy.x + i * lw;
         DrawRectangleRec({lx, hwy.y, lw, hwy.height}, laneCols[i]);
-        DrawLineEx({lx, hwy.y}, {lx, hwy.y + hwy.height}, 1.0f, {45, 45, 55, 200});
-
-        float fall = fmodf(t * 0.55f + i * 0.27f, 1.0f);
-        float ny = hwy.y + fall * hwy.height;
-        float nSz = lw * 0.44f;
-        drawFullTex(a.bonesTex, {lx + (lw - nSz) * 0.5f, ny - nSz * 0.5f, nSz, nSz * 0.75f});
+        DrawLineEx({lx, hwy.y}, {lx, hwy.y + hwy.height}, 1.0f, {55, 52, 62, 210});
     }
+    // Target band + hit line centered straight through the keycap receptors
+    DrawRectangleRec({hwy.x, hitY - keyH * 0.5f, hwy.width, keyH}, {245, 225, 175, 26});
     DrawLineEx({hwy.x, hitY}, {hwy.x + hwy.width, hitY}, 3.0f * s, {245, 225, 175, 240});
-    EndScissorMode();
-    DrawRectangleLinesEx(hwy, 1.3f * s, {75, 75, 88, 255});
 
-    float capY = hwy.y + hwy.height + 12.0f * s;
     for (int i = 0; i < 4; i++) {
+        float lx = hwy.x + i * lw;
         float fall = fmodf(t * 0.55f + i * 0.27f, 1.0f);
-        bool lit = fabsf(fall - 0.78f) < 0.08f;
-        drawKey(a.sansFont.font, {hwy.x + i * lw + 6.0f * s, capY, lw - 12.0f * s, 32.0f * s}, laneLbls[i], 14.0f * s, lit, s);
+        float ny = hwy.y + fall * (hitY - hwy.y + keyH * 0.6f);
+        bool lit = fabsf(ny - hitY) <= keyH * 0.60f;
+        drawKey(a.sansFont.font, {lx + 6.0f * s, hitY - keyH * 0.5f, lw - 12.0f * s, keyH}, laneLbls[i], 14.0f * s, lit, s);
+
+        float nSz = lw * 0.42f;
+        drawFullTex(a.bonesTex, {lx + (lw - nSz) * 0.5f, ny - nSz * 0.34f, nSz, nSz * 0.68f});
     }
-    drawCenteredText(a.sansFont.font, "Strike skulls on the line - Hit 60% to unlock the chest!",
-                     c.x + c.width * 0.5f, capY + 46.0f * s, 15.0f * s, COL_TEXT);
-    drawCenteredText(a.sansFont.font, "Failing triggers Night Watch Penalty & alerts the Stalker.",
-                     c.x + c.width * 0.5f, capY + 70.0f * s, 14.0f * s, {175, 150, 155, 255});
+    EndScissorMode();
+    DrawRectangleLinesEx(hwy, 2.0f, {165, 135, 110, 220});
+
+    drawCenteredText(a.sansFont.font, "Press the key when the skull lands RIGHT ON the letter box!",
+                     c.x + c.width * 0.5f, hwy.y + hwy.height + 16.0f * s, 15.0f * s, COL_TEXT);
+    drawCenteredText(a.sansFont.font, "Hit 50% to unlock the chest. Failing alerts the Stalker.",
+                     c.x + c.width * 0.5f, hwy.y + hwy.height + 42.0f * s, 14.0f * s, {195, 165, 165, 255});
 }
 
 void drawPenaltyCard(const TutAssets& a, Rectangle c, float s, float t) {
@@ -570,9 +571,150 @@ void drawPenaltyCard(const TutAssets& a, Rectangle c, float s, float t) {
 
     float capY = room.y + room.height + 14.0f * s;
     drawKey(a.sansFont.font, {room.x, capY, 106.0f * s, 32.0f * s}, "W A S D", 14.0f * s, false, s);
-    DrawTextEx(a.sansFont.font, "Check Left Hall, Closet, Right Hall & Bed",
-               {room.x + 118.0f * s, capY + 7.0f * s}, 15.0f * s, 0.8f, COL_TEXT);
+    DrawTextEx(a.sansFont.font, "Check Left Corridor, Iron Grate, Right Catacomb & Rear Alcove",
+               {room.x + 118.0f * s, capY + 7.0f * s}, 14.0f * s, 0.7f, COL_TEXT);
     drawKey(a.sansFont.font, {room.x, capY + 42.0f * s, 106.0f * s, 32.0f * s}, "L-CLICK", 14.0f * s, pulse > 0.7f, s);
-    DrawTextEx(a.sansFont.font, "Burst-Flash intruders away - survive 12AM to 6AM!",
-               {room.x + 118.0f * s, capY + 49.0f * s}, 15.0f * s, 0.8f, COL_TEXT);
+    DrawTextEx(a.sansFont.font, "Flash intruders away - survive 12AM to 6AM to learn the truth!",
+               {room.x + 118.0f * s, capY + 49.0f * s}, 14.0f * s, 0.7f, COL_TEXT);
+}
+
+// =============================================================================
+// Per-section tutorials (shown just before each mechanic on every New Game)
+// =============================================================================
+
+bool RunSectionTutorial(TutorialSection section) {
+    TutAssets a;
+    a.serifFont = LoadCleanSerifFont(72);
+    a.sansFont = LoadCleanSansFont(40);
+    a.floorTex = loadTutTex("maze/assets/floor.png");
+    a.wallTex = loadTutTex("maze/assets/wall.png");
+    a.chestTex = loadTutTex("maze/assets/chest.png");
+    a.exitTex = loadTutTex("maze/assets/exit.png");
+    a.torchTex = loadTutTex("maze/assets/torch_sheet.png");
+    a.bonesTex = loadTutTex("maze/assets/bones.png");
+    a.playerWalkTex = loadTutTex("assets/player_sheet.png");
+    a.playerRunTex = loadTutTex("assets/player_run_sheet.png");
+    a.lureTex = loadTutTex("assets/lure.png");
+    a.monsterTex = loadTutTex("monster/assets/monster_sheet.png");
+    a.jumpscareTex = loadTutTex("monster/assets/jumpscare_1.png", TEXTURE_FILTER_POINT);
+    a.bedroomTex = loadTutTex("penalty/assets/dungeon_center.png", TEXTURE_FILTER_POINT);
+    a.hollowFaceTex = loadTutTex("penalty/assets/face_hollow.png");
+
+    int mazePage = 0; // Maze section has 2 pages: Movement/Chests/Clock & Stalker/Lures
+    bool done = false;
+    float t = 0.0f;
+
+    const char* heading = (section == TutorialSection::MAZE) ? "THE LABYRINTH - HOW TO SURVIVE"
+                        : (section == TutorialSection::RHYTHM) ? "CHEST RITUAL - RHYTHM GUIDE"
+                        : "NIGHT WATCH PENALTY - SURVIVE";
+    const char* beginLabel = (section == TutorialSection::MAZE) ? "ENTER MAZE  [ENTER]"
+                           : (section == TutorialSection::RHYTHM) ? "START RITUAL  [ENTER]"
+                           : "FACE PENALTY  [ENTER]";
+
+    while (!WindowShouldClose() && !done) {
+        float dt = GetFrameTime();
+        if (dt > 0.05f) dt = 0.05f;
+        t += dt;
+
+        int w = GetRenderWidth();
+        int h = GetRenderHeight();
+        float sx = w / 1380.0f;
+        float sy = h / 820.0f;
+        float s = sx < sy ? sx : sy;
+        if (s < 0.72f) s = 0.72f;
+        if (s > 2.0f) s = 2.0f;
+
+        Vector2 mouse = GetMousePosition();
+        if (GetScreenWidth() > 0 && GetScreenHeight() > 0) {
+            mouse.x *= (float)w / GetScreenWidth();
+            mouse.y *= (float)h / GetScreenHeight();
+        }
+
+        if (section == TutorialSection::MAZE) {
+            if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) mazePage = 1;
+            if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) mazePage = 0;
+        }
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ESCAPE)) {
+            if (section == TutorialSection::MAZE && mazePage == 0 && !IsKeyPressed(KEY_ESCAPE)) {
+                mazePage = 1;
+            } else {
+                done = true;
+                continue;
+            }
+        }
+
+        float marginX = (w - 1180.0f * s) * 0.5f;
+        if (marginX < 40.0f * s) marginX = 40.0f * s;
+        float contentW = w - marginX * 2.0f;
+        float topY = 28.0f * s;
+        float bodyY = topY + 72.0f * s;
+        float navH = 46.0f * s;
+        float navY = h - navH - 28.0f * s;
+        float bodyH = navY - bodyY - 22.0f * s;
+
+        Rectangle mainBtn = {(w - 260.0f * s) * 0.5f, navY, 260.0f * s, navH};
+        Rectangle prevBtn = {marginX, navY, 140.0f * s, navH};
+        Rectangle nextBtn = {marginX + contentW - 140.0f * s, navY, 140.0f * s, navH};
+
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (section == TutorialSection::MAZE && CheckCollisionPointRec(mouse, prevBtn)) {
+                mazePage = 0;
+            } else if (section == TutorialSection::MAZE && CheckCollisionPointRec(mouse, nextBtn)) {
+                mazePage = 1;
+            } else if (CheckCollisionPointRec(mouse, mainBtn)) {
+                done = true;
+                continue;
+            }
+        }
+
+        BeginDrawing();
+        ClearBackground(BLACK);
+
+        drawCenteredText(a.serifFont.font, heading, w * 0.5f, topY, 34.0f * s, {245, 240, 232, 255}, 2.4f);
+
+        if (section == TutorialSection::MAZE) {
+            if (mazePage == 0) {
+                float gap = 18.0f * s;
+                float cw = (contentW - gap * 2.0f) / 3.0f;
+                drawMoveCard(a, {marginX, bodyY, cw, bodyH}, s, t);
+                drawChestCard(a, {marginX + cw + gap, bodyY, cw, bodyH}, s, t);
+                drawTimerCard(a, {marginX + (cw + gap) * 2.0f, bodyY, cw, bodyH}, s, t);
+            } else {
+                float gap = 20.0f * s;
+                float cw = (contentW - gap) * 0.5f;
+                drawStalkerCard(a, {marginX, bodyY, cw, bodyH}, s, t);
+                drawLureCard(a, {marginX + cw + gap, bodyY, cw, bodyH}, s, t);
+            }
+            drawNavBtn(a.sansFont.font, prevBtn, "<  BASICS", false, mouse, s);
+            drawNavBtn(a.sansFont.font, nextBtn, "STALKER  >", false, mouse, s);
+        } else if (section == TutorialSection::RHYTHM) {
+            float cw = contentW * 0.68f;
+            drawRhythmCard(a, {(w - cw) * 0.5f, bodyY, cw, bodyH}, s, t);
+        } else {
+            float cw = contentW * 0.72f;
+            drawPenaltyCard(a, {(w - cw) * 0.5f, bodyY, cw, bodyH}, s, t);
+        }
+
+        drawNavBtn(a.sansFont.font, mainBtn, beginLabel, true, mouse, s);
+        drawFadeOverlay(w, h, t < 0.4f ? 1.0f - (t / 0.4f) : 0.0f);
+        EndDrawing();
+    }
+
+    freeTex(a.floorTex);
+    freeTex(a.wallTex);
+    freeTex(a.chestTex);
+    freeTex(a.exitTex);
+    freeTex(a.torchTex);
+    freeTex(a.bonesTex);
+    freeTex(a.playerWalkTex);
+    freeTex(a.playerRunTex);
+    freeTex(a.lureTex);
+    freeTex(a.monsterTex);
+    freeTex(a.jumpscareTex);
+    freeTex(a.bedroomTex);
+    freeTex(a.hollowFaceTex);
+    a.serifFont.unload();
+    a.sansFont.unload();
+
+    return !WindowShouldClose();
 }

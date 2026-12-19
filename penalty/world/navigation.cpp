@@ -19,6 +19,7 @@ static void toggle(PenaltyState& s, const PenaltyAssets* a, RoomView view) {
 bool updateNavigation(PenaltyState& s, const PenaltyAssets* a) {
     if (s.viewTransitionTimer > 0.02f) return false;
 
+    bool ctrlHeld = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT))       toggle(s, a, VIEW_LEFT_CORRIDOR);
     else if (IsKeyPressed(KEY_W) || IsKeyPressed(KEY_UP))    toggle(s, a, VIEW_IRON_GRATE);
     else if (IsKeyPressed(KEY_D) || IsKeyPressed(KEY_RIGHT)) toggle(s, a, VIEW_RIGHT_CATACOMB);
@@ -26,7 +27,7 @@ bool updateNavigation(PenaltyState& s, const PenaltyAssets* a) {
         // from the cell turn around, from anywhere else step back
         switchView(s, a, s.currentView == VIEW_CELL ? VIEW_REAR_ALCOVE : VIEW_CELL);
     }
-    else if (IsKeyPressed(KEY_Q) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+    else if ((!ctrlHeld && IsKeyPressed(KEY_Q)) || IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
         if (s.currentView != VIEW_CELL) switchView(s, a, VIEW_CELL);
     }
 
