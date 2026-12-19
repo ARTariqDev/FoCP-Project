@@ -91,7 +91,7 @@ bool RunTutorialScreen(bool startGameMode) {
     Texture2D lureTex       = LoadTutTex("assets/lure.png");
     Texture2D monsterTex    = LoadTutTex("monster/assets/monster_sheet.png");
     Texture2D jumpscareTex  = LoadTutTex("monster/assets/jumpscare_1.png", TEXTURE_FILTER_BILINEAR);
-    Texture2D bedroomTex    = LoadTutTex("penalty/assets/bedroom_center.png", TEXTURE_FILTER_BILINEAR);
+    Texture2D bedroomTex    = LoadTutTex("penalty/assets/dungeon_center.png", TEXTURE_FILTER_BILINEAR);
     Texture2D hollowFaceTex = LoadTutTex("penalty/assets/face_hollow.png");
 
     int page = 0; // 0 = Maze & Controls, 1 = Stalker & Lures, 2 = Rhythm & Penalty

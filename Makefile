@@ -76,6 +76,8 @@ MAIN_TARGET := rythm_hell$(EXEEXT)
 MAZE_TARGET := maze_game$(EXEEXT)
 RYTHM_TARGET := rythm_game$(EXEEXT)
 PENALTY_TARGET := penalty_game$(EXEEXT)
+PENALTY_SRCS := $(wildcard penalty/core/*.cpp penalty/resources/*.cpp penalty/world/*.cpp penalty/gameplay/*.cpp penalty/loop/*.cpp penalty/lighting/*.cpp penalty/ui/*.cpp penalty/screens/*.cpp)
+PENALTY_HDRS := penalty/penalty.hpp penalty/internal.hpp
 
 ifeq ($(GAME),maze)
     GAME_TARGET := $(MAZE_TARGET)
@@ -99,8 +101,8 @@ endif
 
 all: $(MAIN_TARGET) $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 
-$(MAIN_TARGET): main.cpp tutorial.cpp tutorial.hpp ui_fonts.hpp maze/maze_section.cpp maze/maze_section.hpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp penalty/penalty.cpp penalty/penalty.hpp
-	$(CXX) $(CXXFLAGS) main.cpp tutorial.cpp maze/maze_section.cpp maze/maze.cpp monster/monster.cpp rythm/rythm.cpp penalty/penalty.cpp -o $@ $(LDFLAGS)
+$(MAIN_TARGET): main.cpp tutorial.cpp tutorial.hpp ui_fonts.hpp maze/maze_section.cpp maze/maze_section.hpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp $(PENALTY_SRCS) $(PENALTY_HDRS)
+	$(CXX) $(CXXFLAGS) main.cpp tutorial.cpp maze/maze_section.cpp maze/maze.cpp monster/monster.cpp rythm/rythm.cpp $(PENALTY_SRCS) -o $@ $(LDFLAGS)
 
 $(MAZE_TARGET): maze/main.cpp ui_fonts.hpp maze/maze_section.cpp maze/maze_section.hpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp
 	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze_section.cpp maze/maze.cpp monster/monster.cpp -o $@ $(LDFLAGS)
@@ -108,8 +110,8 @@ $(MAZE_TARGET): maze/main.cpp ui_fonts.hpp maze/maze_section.cpp maze/maze_secti
 $(RYTHM_TARGET): rythm/main.cpp rythm/rythm.cpp rythm/rythm.hpp
 	$(CXX) $(CXXFLAGS) rythm/main.cpp rythm/rythm.cpp -o $@ $(LDFLAGS)
 
-$(PENALTY_TARGET): penalty/main.cpp penalty/penalty.cpp penalty/penalty.hpp
-	$(CXX) $(CXXFLAGS) penalty/main.cpp penalty/penalty.cpp -o $@ $(LDFLAGS)
+$(PENALTY_TARGET): penalty/app/main.cpp $(PENALTY_SRCS) $(PENALTY_HDRS)
+	$(CXX) $(CXXFLAGS) penalty/app/main.cpp $(PENALTY_SRCS) -o $@ $(LDFLAGS)
 
 run: $(GAME_TARGET)
 	$(RUN_CMD)
