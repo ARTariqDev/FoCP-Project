@@ -1,8 +1,6 @@
 #pragma once
 
 #include "raylib.h"
-#include <array>
-#include <string>
 
 struct CleanFont {
     Font font{};
@@ -18,7 +16,7 @@ struct CleanFont {
 };
 
 inline CleanFont LoadCleanSerifFont(int baseSize = 128) {
-    constexpr std::array<const char*, 8> candidates = {
+    const char* paths[] = {
         "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
         "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf",
         "C:/Windows/Fonts/georgiab.ttf",
@@ -28,10 +26,11 @@ inline CleanFont LoadCleanSerifFont(int baseSize = 128) {
         "assets/rythm/horror_font.ttf",
         "../assets/rythm/horror_font.ttf"
     };
+    int count = sizeof(paths) / sizeof(paths[0]);
 
-    for (const char* path : candidates) {
-        if (FileExists(path)) {
-            Font f = LoadFontEx(path, baseSize, nullptr, 0);
+    for (int i = 0; i < count; i++) {
+        if (FileExists(paths[i])) {
+            Font f = LoadFontEx(paths[i], baseSize, nullptr, 0);
             if (f.texture.id > 0) {
                 SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
                 return {f, true};
@@ -42,7 +41,7 @@ inline CleanFont LoadCleanSerifFont(int baseSize = 128) {
 }
 
 inline CleanFont LoadCleanSansFont(int baseSize = 48) {
-    constexpr std::array<const char*, 9> candidates = {
+    const char* paths[] = {
         "/System/Library/Fonts/Supplemental/Arial.ttf",
         "/System/Library/Fonts/Supplemental/Georgia.ttf",
         "C:/Windows/Fonts/segoeui.ttf",
@@ -53,10 +52,11 @@ inline CleanFont LoadCleanSansFont(int baseSize = 48) {
         "assets/rythm/horror_font.ttf",
         "../assets/rythm/horror_font.ttf"
     };
+    int count = sizeof(paths) / sizeof(paths[0]);
 
-    for (const char* path : candidates) {
-        if (FileExists(path)) {
-            Font f = LoadFontEx(path, baseSize, nullptr, 0);
+    for (int i = 0; i < count; i++) {
+        if (FileExists(paths[i])) {
+            Font f = LoadFontEx(paths[i], baseSize, nullptr, 0);
             if (f.texture.id > 0) {
                 SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
                 return {f, true};

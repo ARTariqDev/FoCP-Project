@@ -16,6 +16,14 @@ struct MazeCallbacks {
     // Returns true if the player passed (>= 60%), false if they failed.
     std::function<bool(int level, bool* outWindowClosed)> onChestChallenge;
 
+    // Optional hook called when the player unlocks a CHEST (saves the 2-3 lore papers inside).
+    std::function<void(int level, int chestIndex)> onChestOpened;
+
+    // Optional hook called right after the player exits a level (runs Confessor sequence,
+    // and Night Watch Penalty + Revelation if they answer wrongly).
+    // Returns true to proceed to the next level, false to return to main menu.
+    std::function<bool(int level, bool* outWindowClosed)> onConfessorChallenge;
+
     // Optional hook called when a penalty is triggered (runs Night Watch Penalty).
     // Returns true if survived, false if aborted/exited.
     std::function<bool(int level, bool* outWindowClosed)> onPenaltyChallenge;

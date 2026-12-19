@@ -107,11 +107,20 @@ The Stalker evaluates its 4 primary states every frame in strict priority order:
 
 ### How the code is organized
 
-- **`main.cpp` (project root):** Sets up the shared Raylib window and audio device, draws the pitch-black Main Menu, reads and writes `level.json`, and connects the Maze, Rhythm, Penalty, and Tutorial screens together using callbacks.
-- **`maze/maze.hpp` & `maze/maze.cpp`:** Holds the 2D `Cell` grid (`WALL`, `FLOOR`, `CHEST`, `EXIT`), runs Randomized Prim's generation, carves the 5%-10% post-generation loops (`addDeadEndLoops()`), computes BFS distances, and places the outer-perimeter exit and compulsory chests.
-- **`maze/levels.hpp`:** `getLevelConfig(level)` calculates each level's odd grid dimensions (`15x21` to `33x39`), chest count (`level / 2`), lure count, countdown timer, monster speeds, and shrinking BFS search radii for Levels 1 to 10.
+- **`main.cpp` (project root):** Sets up the shared Raylib window and audio device, draws the pitch-black Main Menu, reads and writes `level.json`, and connects the Maze, Rhythm, Penalty, and Tutorial screens together using callbacks. Menu settings and colors are grouped at the top of the file.
+- **`tutorial.cpp` & `ui_fonts.hpp`:** Draws the 3-page visual tutorial (`RunTutorialScreen()`) and loads the shared serif/sans fonts.
+- **`maze/` (grouped into subfolders like `penalty/`):**
+  - **`maze/app/main.cpp`:** Thin standalone launcher for `make run maze`.
+  - **`maze/core/config.hpp` & `maze/core/internal.hpp`:** Central gameplay constants (speeds, stamina, lantern, volumes, decor chances, lore notes) and shared structs/helpers.
+  - **`maze/levels.hpp`:** `getLevelConfig(level)` calculates each level's odd grid dimensions (`15x21` to `33x39`), chest count (`level / 2`), lure count, countdown timer, monster speeds, and shrinking BFS search radii for Levels 1 to 10.
+  - **`maze/maze.hpp` & `maze/world/maze.cpp`:** Holds the 2D `Cell` grid (`WALL`, `FLOOR`, `CHEST`, `EXIT`), runs Randomized Prim's generation, carves the 5%-10% post-generation loops (`addDeadEndLoops()`), computes BFS distances, and places the outer-perimeter exit and compulsory chests.
+  - **`maze/world/decor.cpp`:** Procedurally places and draws torches, chains, cobwebs, blood stains, bones, puddles, and floor cracks.
+  - **`maze/resources/assets.cpp`:** Loads and unloads maze sprites, sounds, ambience, and the procedural lantern darkness mask, plus stereo-panned footsteps.
+  - **`maze/gameplay/physics.cpp`:** Handles tile-edge collision with corner sliding (`moveAndCollide()`), stamina/exhaustion, walk/run animation, and chest/exit tile triggers.
+  - **`maze/render/render.cpp`:** Draws maze tiles, active lures, player/monster sprites, the lantern darkness overlay, jumpscares, and end-of-level screens.
+  - **`maze/ui/hud.cpp` & `maze/ui/debug.cpp`:** Draws the in-game HUD, status banners, Pause Menu, and `Ctrl+D` Debug Mode sidebar/overlays.
+  - **`maze/loop/section.cpp`:** Runs `RunMazeSection()` for the main maze gameplay loop, camera tracking, lures, and timer.
 - **`monster/monster.hpp` & `monster/monster.cpp`:** Implements `computeBfsPath()` for shortest-path grid navigation, `canDetectPlayer()` for the 130-degree vision cone plus close/sprint hearing checks, and `update()` for the priority state machine and directional walk animation.
-- **`maze/maze_section.cpp`:** Runs `RunMazeSection()` for the main gameplay loop, tile-edge collision with corner sliding (`moveAndCollide()`), stamina and Spacebar lures, procedural crypt decor (`generateMazeDecor()` for torches, blood stains, bones, cobwebs, and chains), graphical HUD, Pause Menu, and Debug Mode. `maze/main.cpp` is a thin standalone wrapper for `make run maze`.
 
 ## PENALTY Game (Made by Ahmad Hamza)
 

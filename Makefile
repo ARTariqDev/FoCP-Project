@@ -7,7 +7,7 @@
 # Optional override on Windows if raylib is in a custom folder:
 #   mingw32-make RAYLIB_PATH=C:/raylib/raylib/src run
 
-CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty -Irythm
+CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty -Irythm -Iconfessor
 GAMES := game maze rythm penalty
 GAME := $(word 2,$(MAKECMDGOALS))
 
@@ -76,8 +76,12 @@ MAIN_TARGET := rythm_hell$(EXEEXT)
 MAZE_TARGET := maze_game$(EXEEXT)
 RYTHM_TARGET := rythm_game$(EXEEXT)
 PENALTY_TARGET := penalty_game$(EXEEXT)
+MAZE_SRCS := $(wildcard maze/core/*.cpp maze/resources/*.cpp maze/world/*.cpp maze/gameplay/*.cpp maze/loop/*.cpp maze/render/*.cpp maze/ui/*.cpp)
+MAZE_HDRS := maze/maze_section.hpp maze/maze.hpp maze/levels.hpp maze/core/config.hpp maze/core/internal.hpp maze/resources/assets.hpp maze/world/decor.hpp maze/gameplay/physics.hpp maze/render/render.hpp maze/ui/hud.hpp maze/ui/debug.hpp
 PENALTY_SRCS := $(wildcard penalty/core/*.cpp penalty/resources/*.cpp penalty/world/*.cpp penalty/gameplay/*.cpp penalty/loop/*.cpp penalty/lighting/*.cpp penalty/ui/*.cpp penalty/screens/*.cpp)
 PENALTY_HDRS := penalty/penalty.hpp penalty/internal.hpp
+CONFESSOR_SRCS := confessor/lore.cpp confessor/notes_save.cpp confessor/confessor.cpp
+CONFESSOR_HDRS := confessor/lore.hpp confessor/notes_save.hpp confessor/confessor.hpp
 
 ifeq ($(GAME),maze)
     GAME_TARGET := $(MAZE_TARGET)
@@ -101,11 +105,11 @@ endif
 
 all: $(MAIN_TARGET) $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 
-$(MAIN_TARGET): main.cpp tutorial.cpp tutorial.hpp ui_fonts.hpp maze/maze_section.cpp maze/maze_section.hpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp $(PENALTY_SRCS) $(PENALTY_HDRS)
-	$(CXX) $(CXXFLAGS) main.cpp tutorial.cpp maze/maze_section.cpp maze/maze.cpp monster/monster.cpp rythm/rythm.cpp $(PENALTY_SRCS) -o $@ $(LDFLAGS)
+$(MAIN_TARGET): main.cpp tutorial.cpp tutorial.hpp ui_fonts.hpp $(MAZE_SRCS) $(MAZE_HDRS) monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp $(PENALTY_SRCS) $(PENALTY_HDRS) $(CONFESSOR_SRCS) $(CONFESSOR_HDRS)
+	$(CXX) $(CXXFLAGS) main.cpp tutorial.cpp $(MAZE_SRCS) monster/monster.cpp rythm/rythm.cpp $(PENALTY_SRCS) $(CONFESSOR_SRCS) -o $@ $(LDFLAGS)
 
-$(MAZE_TARGET): maze/main.cpp ui_fonts.hpp maze/maze_section.cpp maze/maze_section.hpp maze/maze.cpp maze/maze.hpp maze/levels.hpp monster/monster.cpp monster/monster.hpp
-	$(CXX) $(CXXFLAGS) maze/main.cpp maze/maze_section.cpp maze/maze.cpp monster/monster.cpp -o $@ $(LDFLAGS)
+$(MAZE_TARGET): maze/app/main.cpp ui_fonts.hpp $(MAZE_SRCS) $(MAZE_HDRS) monster/monster.cpp monster/monster.hpp
+	$(CXX) $(CXXFLAGS) maze/app/main.cpp $(MAZE_SRCS) monster/monster.cpp -o $@ $(LDFLAGS)
 
 $(RYTHM_TARGET): rythm/main.cpp rythm/rythm.cpp rythm/rythm.hpp
 	$(CXX) $(CXXFLAGS) rythm/main.cpp rythm/rythm.cpp -o $@ $(LDFLAGS)

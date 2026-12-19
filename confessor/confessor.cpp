@@ -1,0 +1,934 @@
+#include "confessor.hpp"
+#include "lore.hpp"
+#include "../ui_fonts.hpp"
+#include "raylib.h"
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+using namespace std;
+
+// =============================================================================
+// Simple asset bundle for the Confessor room
+// =============================================================================
+
+struct ConfessorAssets {
+    Texture2D bg{};
+    Texture2D confessor{};
+    Texture2D paper{};
+
+    CleanFont serifFont;
+    CleanFont sansFont;
+
+    Music drone{};
+    bool hasDrone = false;
+
+    Sound tapeClick{};
+    Sound tapeStop{};
+    Sound paperPick{};
+    Sound paperPut{};
+    Sound stampConfirm{};
+    Sound bellToll{};
+    Sound wrongGavel{};
+    Sound typeTick{};
+    Sound heartbeat{};
+};
+
+static string findConfessorAsset(const string& path) {
+    if (FileExists(path.c_str())) return path;
+    string parent = "../" + path;
+    if (FileExists(parent.c_str())) return parent;
+    return path;
+}
+
+static Sound loadOptSound(const string& path, float volume) {
+    string full = findConfessorAsset(path);
+    if (!FileExists(full.c_str())) return Sound{};
+    Sound s = LoadSound(full.c_str());
+    SetSoundVolume(s, volume);
+    return s;
+}
+
+static Texture2D loadOptTexture(const string& path) {
+    string full = findConfessorAsset(path);
+    if (!FileExists(full.c_str())) return Texture2D{};
+    Texture2D t = LoadTexture(full.c_str());
+    if (t.id > 0) SetTextureFilter(t, TEXTURE_FILTER_BILINEAR);
+    return t;
+}
+
+static ConfessorAssets loadConfessorAssets() {
+    ConfessorAssets a;
+    a.bg = loadOptTexture("confessor/assets/confessional_bg.png");
+    a.confessor = loadOptTexture("confessor/assets/confessor_sprite.png");
+    a.paper = loadOptTexture("confessor/assets/paper_note.png");
+
+    a.serifFont = LoadCleanSerifFont(52);
+    a.sansFont = LoadCleanSansFont(36);
+
+    string dronePath = findConfessorAsset("confessor/sounds/confessor_drone.wav");
+    if (FileExists(dronePath.c_str())) {
+        a.drone = LoadMusicStream(dronePath.c_str());
+        a.drone.looping = true;
+        SetMusicVolume(a.drone, 0.36f);
+        PlayMusicStream(a.drone);
+        a.hasDrone = true;
+    }
+
+    a.tapeClick = loadOptSound("confessor/sounds/tape_click.wav", 0.72f);
+    a.tapeStop = loadOptSound("confessor/sounds/tape_stop.wav", 0.78f);
+    a.paperPick = loadOptSound("confessor/sounds/paper_pick.wav", 0.65f);
+    a.paperPut = loadOptSound("confessor/sounds/paper_put.wav", 0.60f);
+    a.stampConfirm = loadOptSound("confessor/sounds/stamp_confirm.wav", 0.78f);
+    a.bellToll = loadOptSound("confessor/sounds/absolution_bell.wav", 0.78f);
+    a.wrongGavel = loadOptSound("confessor/sounds/wrong_gavel.wav", 0.85f);
+    a.typeTick = loadOptSound("confessor/sounds/type_tick.wav", 0.22f);
+    a.heartbeat = loadOptSound("confessor/sounds/confessor_heartbeat.wav", 0.52f);
+    return a;
+}
+
+static void unloadConfessorAssets(ConfessorAssets& a) {
+    if (a.bg.id > 0) UnloadTexture(a.bg);
+    if (a.confessor.id > 0) UnloadTexture(a.confessor);
+    if (a.paper.id > 0) UnloadTexture(a.paper);
+
+    a.serifFont.unload();
+    a.sansFont.unload();
+
+    if (a.hasDrone) {
+        StopMusicStream(a.drone);
+        UnloadMusicStream(a.drone);
+    }
+
+    Sound* sfxList[] = {
+        &a.tapeClick, &a.tapeStop, &a.paperPick, &a.paperPut,
+        &a.stampConfirm, &a.bellToll, &a.wrongGavel, &a.typeTick, &a.heartbeat
+    };
+    for (Sound* s : sfxList) {
+        if (s->frameCount > 0) UnloadSound(*s);
+    }
+}
+
+static void playSfx(const Sound& s) {
+    if (s.frameCount > 0) PlaySound(s);
+}
+
+// =============================================================================
+// Simple text & layout helpers
+// =============================================================================
+
+static Vector2 getMouseRenderPos(int w, int h) {
+    Vector2 m = GetMousePosition();
+    if (GetScreenWidth() > 0 && GetScreenHeight() > 0) {
+        m.x *= (float)w / GetScreenWidth();
+        m.y *= (float)h / GetScreenHeight();
+    }
+    return m;
+}
+
+// Draws word-wrapped text inside a rectangle and returns the bottom Y reached.
+static float drawWrappedText(Font font, const string& text, Rectangle box,
+                             float fontSize, float lineHeight, Color color, float spacing = 1.0f) {
+    float x = box.x;
+    float y = box.y;
+    string word;
+    string line;
+
+    auto flushLine = [&]() {
+        if (!line.empty()) {
+            DrawTextEx(font, line.c_str(), {x, y}, fontSize, spacing, color);
+        }
+        y += lineHeight;
+        line.clear();
+    };
+
+    for (size_t i = 0; i <= text.size(); i++) {
+        char c = (i < text.size()) ? text[i] : ' ';
+        if (c == '\n') {
+            string candidate = line.empty() ? word : (line + " " + word);
+            float cw = MeasureTextEx(font, candidate.c_str(), fontSize, spacing).x;
+            if (!line.empty() && cw > box.width) {
+                flushLine();
+                line = word;
+            } else {
+                line = candidate;
+            }
+            word.clear();
+            flushLine();
+            continue;
+        }
+
+        if (c == ' ') {
+            if (!word.empty()) {
+                string candidate = line.empty() ? word : (line + " " + word);
+                float cw = MeasureTextEx(font, candidate.c_str(), fontSize, spacing).x;
+                if (!line.empty() && cw > box.width) {
+                    flushLine();
+                    line = word;
+                } else {
+                    line = candidate;
+                }
+                word.clear();
+            }
+        } else {
+            word.push_back(c);
+        }
+    }
+
+    if (!line.empty()) {
+        DrawTextEx(font, line.c_str(), {x, y}, fontSize, spacing, color);
+        y += lineHeight;
+    }
+    return y;
+}
+
+static void drawCenteredStr(Font font, const char* text, float cx, float y,
+                            float size, Color color, float spacing = 1.2f) {
+    Vector2 sz = MeasureTextEx(font, text, size, spacing);
+    DrawTextEx(font, text, {cx - sz.x * 0.5f, y}, size, spacing, color);
+}
+
+// =============================================================================
+// Shared room visuals: background, breathing Confessor, cassette tape bar
+// =============================================================================
+
+static void drawConfessorRoom(const ConfessorAssets& a, int w, int h, float timeSec,
+                              float tension, float wrongShake, bool reelsSpinning,
+                              const char* chapterLabel) {
+    // Small shake when the player gets an answer wrong
+    float sx = wrongShake > 0.0f ? (float)GetRandomValue(-10, 10) * wrongShake : 0.0f;
+    float sy = wrongShake > 0.0f ? (float)GetRandomValue(-6, 6) * wrongShake : 0.0f;
+
+    ClearBackground(BLACK);
+
+    // 1. Background room (cover-fit to window)
+    if (a.bg.id > 0) {
+        float fitW = (float)w / a.bg.width;
+        float fitH = (float)h / a.bg.height;
+        float s = fitW > fitH ? fitW : fitH;
+        float dw = a.bg.width * s;
+        float dh = a.bg.height * s;
+        DrawTexturePro(a.bg, {0, 0, (float)a.bg.width, (float)a.bg.height},
+                       {(w - dw) * 0.5f + sx, (h - dh) * 0.5f + sy, dw, dh},
+                       {0, 0}, 0.0f, WHITE);
+    }
+
+    // 2. Hooded Confessor seated behind the wooden table
+    if (a.confessor.id > 0) {
+        float breath = sinf(timeSec * (1.25f + tension * 0.6f)) * 4.5f;
+        float tilt = sinf(timeSec * 0.55f) * (1.1f + tension * 1.6f);
+        float sprH = h * 0.64f;
+        float sprW = sprH * ((float)a.confessor.width / a.confessor.height);
+        // Bottom edge rests cleanly behind the desk horizon (~72% down screen)
+        float cx = w * 0.5f + sx;
+        float baseY = h * 0.755f + sy + breath;
+
+        // Subtle dark shadow behind him so he settles into the room
+        DrawEllipse((int)cx, (int)(h * 0.73f), sprW * 0.44f, h * 0.05f, {0, 0, 0, 130});
+
+        Color tint = tension > 0.5f ? Color{255, 222, 212, 255} : WHITE;
+        Rectangle src = {0, 0, (float)a.confessor.width, (float)a.confessor.height};
+        Rectangle dst = {cx, baseY - sprH * 0.5f, sprW, sprH};
+        DrawTexturePro(a.confessor, src, dst, {sprW * 0.5f, sprH * 0.5f}, tilt, tint);
+
+        // Faint glowing ember eyes intensify slightly with tension
+        unsigned char eyeAlpha = (unsigned char)(65 + 75 * tension + 22 * sinf(timeSec * 3.1f));
+        Color eyeGlow = tension > 0.7f ? Color{255, 55, 45, eyeAlpha} : Color{255, 145, 70, eyeAlpha};
+        float eyeY = baseY - sprH * 0.715f;
+        float eyeGap = sprW * 0.068f;
+        DrawCircle((int)(cx - eyeGap), (int)eyeY, sprW * 0.014f, eyeGlow);
+        DrawCircle((int)(cx + eyeGap), (int)eyeY, sprW * 0.014f, eyeGlow);
+    }
+
+    // 3. Flickering warm hanging-lamp overlay
+    float flicker = 0.05f + 0.03f * sinf(timeSec * 9.7f) + 0.02f * cosf(timeSec * 15.1f);
+    DrawRectangle(0, 0, w, h, {0, 0, 0, (unsigned char)(flicker * 255.0f)});
+
+    // Soft side vignette bars for claustrophobic booth feel
+    DrawRectangleGradientH(0, 0, w / 5, h, {0, 0, 0, 155}, BLANK);
+    DrawRectangleGradientH(w - w / 5, 0, w / 5, h, BLANK, {0, 0, 0, 155});
+
+    // 4. Top FNAF-6 style audio-log strip
+    float barH = h * 0.062f;
+    DrawRectangle(0, 0, w, (int)barH, {10, 8, 10, 210});
+    DrawLineEx({0, barH}, {(float)w, barH}, 1.5f, {110, 76, 54, 180});
+
+    float recX = 24.0f;
+    float recY = barH * 0.5f;
+    bool blinkOn = ((int)(timeSec * 2.0f) % 2 == 0) && reelsSpinning;
+    DrawCircle((int)recX, (int)recY, 6.0f, blinkOn ? Color{225, 45, 45, 255} : Color{85, 25, 25, 220});
+    DrawTextEx(a.sansFont.font, reelsSpinning ? "REC  AUDIO LOG" : "TAPE PAUSED",
+               {recX + 16.0f, recY - 10.0f}, 18.0f, 1.2f, {220, 200, 175, 240});
+
+    // Two tiny spinning cassette reels on the right
+    float reelY = barH * 0.5f;
+    float spin = reelsSpinning ? timeSec * 180.0f : 0.0f;
+    for (int i = 0; i < 2; i++) {
+        float rx = w - 82.0f + i * 38.0f;
+        DrawCircleLines((int)rx, (int)reelY, 10.0f, {185, 160, 130, 210});
+        for (int spoke = 0; spoke < 3; spoke++) {
+            float ang = (spin + spoke * 120.0f) * DEG2RAD;
+            DrawLineEx({rx, reelY}, {rx + cosf(ang) * 8.0f, reelY + sinf(ang) * 8.0f},
+                       1.8f, {205, 180, 145, 220});
+        }
+    }
+
+    drawCenteredStr(a.serifFont.font, chapterLabel, w * 0.5f, barH * 0.5f - 12.0f,
+                    22.0f, {236, 214, 178, 255}, 1.4f);
+}
+
+// =============================================================================
+// Desk papers (clickable thumbnails) + expanded reading view
+// =============================================================================
+
+static vector<LoreNote> getNotesByArchiveFilter(const NotesSaveData& save, int level, bool showArchive) {
+    vector<LoreNote> list;
+    for (const string& id : save.collectedNoteIds) {
+        const LoreNote* note = FindLoreNoteById(id);
+        if (!note) continue;
+        if (!showArchive && note->level == level) list.push_back(*note);
+        if (showArchive && note->level < level) list.push_back(*note);
+    }
+    // Safety fallback: if a player reached the confessor via debug jump with zero saved notes,
+    // show the level's notes so the confessor scene is never unplayable.
+    if (!showArchive && list.empty()) {
+        return GetNotesForLevel(level);
+    }
+    return list;
+}
+
+// Draws the clickable paper cards across the wooden desk and returns index clicked (or -1).
+static int drawDeskPapers(const ConfessorAssets& a, const vector<LoreNote>& papers,
+                          int w, int h, float scale, Vector2 mouse,
+                          bool showArchive, bool hasArchive, bool* outToggleArchive) {
+    int clicked = -1;
+    if (outToggleArchive) *outToggleArchive = false;
+
+    float deskTop = h * 0.76f;
+    float cardH = h * 0.195f;
+    float cardW = cardH * 0.74f;
+    float gap = 14.0f * scale;
+
+    int count = (int)papers.size();
+    float maxRowW = w * 0.76f;
+    if (count > 0 && count * (cardW + gap) > maxRowW) {
+        float fit = maxRowW / count;
+        cardW = fit - gap * 0.6f;
+        if (cardW < 76.0f * scale) cardW = 76.0f * scale;
+        cardH = cardW * 1.28f;
+    }
+
+    float totalW = count > 0 ? count * cardW + (count - 1) * gap : 0.0f;
+    float startX = (w - totalW) * 0.5f + 40.0f * scale; // nudged right clear of cassette deck
+
+    // Small instruction label above the desk
+    const char* deskLabel = showArchive
+        ? "ARCHIVE FOLDER  (Click any paper to read closely)"
+        : "COLLECTED NOTES ON DESK  (Click any paper to expand)";
+    drawCenteredStr(a.sansFont.font, deskLabel, w * 0.5f, deskTop - 24.0f * scale,
+                    15.0f * scale, {214, 190, 152, 225}, 0.8f);
+
+    for (int i = 0; i < count; i++) {
+        float x = startX + i * (cardW + gap);
+        float y = deskTop + (i % 2 == 0 ? 4.0f : 12.0f) * scale;
+        Rectangle rec = {x, y, cardW, cardH};
+        bool hover = CheckCollisionPointRec(mouse, rec);
+
+        // Lift hovered card slightly toward the camera
+        Rectangle drawRec = rec;
+        if (hover) drawRec.y -= 10.0f * scale;
+
+        DrawRectangleRounded({drawRec.x + 4, drawRec.y + 5, drawRec.width, drawRec.height},
+                             0.06f, 4, {0, 0, 0, 115});
+
+        if (a.paper.id > 0) {
+            Color tint = hover ? Color{255, 248, 228, 255} : Color{226, 210, 182, 255};
+            DrawTexturePro(a.paper, {0, 0, (float)a.paper.width, (float)a.paper.height},
+                           drawRec, {0, 0}, 0.0f, tint);
+        } else {
+            DrawRectangleRec(drawRec, hover ? Color{240, 224, 190, 255} : Color{216, 198, 165, 255});
+        }
+
+        if (hover) {
+            DrawRectangleLinesEx(drawRec, 2.2f, {235, 195, 120, 240});
+        }
+
+        // Mini heading on the paper
+        float pad = 8.0f * scale;
+        string tag = "L" + to_string(papers[i].level);
+        DrawTextEx(a.sansFont.font, tag.c_str(), {drawRec.x + pad, drawRec.y + pad * 0.8f},
+                   11.5f * scale, 0.5f, {120, 58, 36, 235});
+
+        drawWrappedText(a.serifFont.font, papers[i].title,
+                        {drawRec.x + pad, drawRec.y + 24.0f * scale, drawRec.width - pad * 2.0f, drawRec.height - 32.0f},
+                        13.0f * scale, 15.0f * scale, {42, 28, 18, 255}, 0.5f);
+
+        // Decorative fake ink lines below the title
+        for (int ln = 0; ln < 4; ln++) {
+            float ly = drawRec.y + drawRec.height * 0.56f + ln * 10.0f * scale;
+            if (ly < drawRec.y + drawRec.height - 12.0f * scale) {
+                DrawLineEx({drawRec.x + pad, ly},
+                           {drawRec.x + drawRec.width - pad * (ln == 3 ? 2.4f : 1.1f), ly},
+                           1.4f, {85, 62, 42, 110});
+            }
+        }
+
+        if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            clicked = i;
+        }
+    }
+
+    // Folder tab on the left corner to toggle previous levels' notes
+    if (hasArchive) {
+        Rectangle tab = {22.0f * scale, deskTop + 26.0f * scale, 148.0f * scale, 48.0f * scale};
+        bool hover = CheckCollisionPointRec(mouse, tab);
+        Color bg = showArchive ? Color{108, 72, 42, 235} : (hover ? Color{72, 48, 32, 235} : Color{44, 30, 22, 220});
+        DrawRectangleRounded(tab, 0.14f, 6, bg);
+        DrawRectangleLinesEx(tab, 1.8f, {195, 160, 110, 220});
+        drawCenteredStr(a.sansFont.font, showArchive ? "CURRENT LEVEL" : "PAST NOTES",
+                        tab.x + tab.width * 0.5f, tab.y + 14.0f * scale,
+                        14.5f * scale, {242, 224, 190, 255}, 0.8f);
+        if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && outToggleArchive) {
+            *outToggleArchive = true;
+        }
+    }
+
+    return clicked;
+}
+
+// Draws the clicked note expanded to fill most of the screen.
+// Returns true if the player wants to close it.
+static bool drawExpandedPaper(const ConfessorAssets& a, const LoreNote& note,
+                              int w, int h, float scale, Vector2 mouse) {
+    DrawRectangle(0, 0, w, h, {0, 0, 0, 198});
+
+    float ph = h * 0.84f;
+    float pw = ph * 0.74f;
+    if (pw > w * 0.78f) {
+        pw = w * 0.78f;
+        ph = pw / 0.74f;
+    }
+    Rectangle sheet = {(w - pw) * 0.5f, (h - ph) * 0.5f, pw, ph};
+
+    if (a.paper.id > 0) {
+        DrawTexturePro(a.paper, {0, 0, (float)a.paper.width, (float)a.paper.height},
+                       sheet, {0, 0}, 0.0f, WHITE);
+    } else {
+        DrawRectangleRec(sheet, {236, 220, 186, 255});
+    }
+
+    float padX = pw * 0.11f;
+    float padY = ph * 0.09f;
+
+    string chapterTag = TextFormat("LEVEL %d  •  %s", note.level, note.headerLine);
+    DrawTextEx(a.sansFont.font, chapterTag.c_str(),
+               {sheet.x + padX, sheet.y + padY}, 18.0f * scale, 1.0f, {128, 56, 36, 235});
+
+    float titleY = sheet.y + padY + 34.0f * scale;
+    DrawTextEx(a.serifFont.font, note.title,
+               {sheet.x + padX, titleY}, 34.0f * scale, 1.0f, {36, 22, 14, 255});
+
+    DrawLineEx({sheet.x + padX, titleY + 46.0f * scale},
+               {sheet.x + pw - padX, titleY + 46.0f * scale},
+               2.0f, {110, 76, 50, 175});
+
+    Rectangle bodyBox = {
+        sheet.x + padX,
+        titleY + 72.0f * scale,
+        pw - padX * 2.0f,
+        ph - padY * 2.0f - 135.0f * scale
+    };
+    drawWrappedText(a.serifFont.font, note.body, bodyBox,
+                    24.0f * scale, 36.0f * scale, {44, 28, 18, 255}, 0.7f);
+
+    drawCenteredStr(a.sansFont.font, "Click outside or press ESC to place note back on desk",
+                    w * 0.5f, sheet.y + ph - padY * 0.65f, 15.0f * scale, {95, 68, 44, 225}, 0.6f);
+
+    // Close button in top-right corner of the sheet
+    Rectangle closeBtn = {sheet.x + pw - 50.0f * scale, sheet.y + 18.0f * scale, 32.0f * scale, 32.0f * scale};
+    bool closeHover = CheckCollisionPointRec(mouse, closeBtn);
+    DrawRectangleRounded(closeBtn, 0.25f, 4, closeHover ? Color{145, 38, 38, 240} : Color{82, 52, 36, 200});
+    drawCenteredStr(a.sansFont.font, "X", closeBtn.x + closeBtn.width * 0.5f,
+                    closeBtn.y + 6.0f * scale, 18.0f * scale, {248, 236, 215, 255}, 0.5f);
+
+    if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ENTER)) {
+        return true;
+    }
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        if (closeHover || !CheckCollisionPointRec(mouse, sheet)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// =============================================================================
+// Question box & "ARE YOU SURE?" dialog
+// =============================================================================
+
+// Draws a semi-transparent interrogation card with 4 clickable options.
+// Returns the clicked option index (0..3), or -1 if none.
+static int drawQuestionPanel(const ConfessorAssets& a, const ConfessorQuestion& q,
+                             bool isSinPrompt, int w, int h, float scale, Vector2 mouse,
+                             int questionNum, int totalQuestions, int shownChars) {
+    float panelW = w * 0.68f;
+    float panelX = (w - panelW) * 0.5f;
+    float panelY = h * 0.42f;
+    float panelH = h * 0.305f;
+
+    Color bg = isSinPrompt ? Color{28, 10, 12, 224} : Color{14, 11, 10, 218};
+    Color border = isSinPrompt ? Color{196, 62, 58, 235} : Color{168, 130, 86, 220};
+
+    DrawRectangleRounded({panelX, panelY, panelW, panelH}, 0.04f, 6, bg);
+    DrawRectangleLinesEx({panelX, panelY, panelW, panelH}, 2.0f, border);
+
+    string stepLabel = isSinPrompt
+        ? "FINAL CONFESSION"
+        : TextFormat("QUESTION %d OF %d", questionNum, totalQuestions);
+    DrawTextEx(a.sansFont.font, stepLabel.c_str(),
+               {panelX + 20.0f * scale, panelY + 12.0f * scale},
+               14.0f * scale, 1.3f, isSinPrompt ? Color{240, 115, 105, 255} : Color{214, 178, 122, 255});
+
+    string fullPrompt = q.prompt;
+    int clamped = shownChars < (int)fullPrompt.size() ? shownChars : (int)fullPrompt.size();
+    string visiblePrompt = fullPrompt.substr(0, clamped);
+
+    drawWrappedText(a.serifFont.font, visiblePrompt,
+                    {panelX + 20.0f * scale, panelY + 34.0f * scale, panelW - 40.0f * scale, 60.0f * scale},
+                    19.5f * scale, 24.0f * scale, {244, 232, 212, 255}, 0.6f);
+
+    int picked = -1;
+    float optStartY = panelY + 84.0f * scale;
+    float optH = (panelH - 96.0f * scale) / 4.0f - 4.0f * scale;
+    if (optH < 26.0f * scale) optH = 26.0f * scale;
+
+    for (int i = 0; i < 4; i++) {
+        Rectangle rec = {panelX + 20.0f * scale, optStartY + i * (optH + 5.0f * scale), panelW - 40.0f * scale, optH};
+        bool hover = CheckCollisionPointRec(mouse, rec);
+
+        Color optBg = hover
+            ? (isSinPrompt ? Color{96, 28, 30, 240} : Color{68, 52, 34, 240})
+            : Color{28, 22, 20, 215};
+        Color optBorder = hover ? Color{240, 202, 138, 245} : Color{110, 88, 66, 175};
+
+        DrawRectangleRounded(rec, 0.10f, 4, optBg);
+        DrawRectangleLinesEx(rec, 1.5f, optBorder);
+
+        string line = TextFormat("%c)  %s", 'A' + i, q.options[i]);
+        drawWrappedText(a.sansFont.font, line,
+                        {rec.x + 12.0f * scale, rec.y + (optH - 16.0f * scale) * 0.5f, rec.width - 24.0f * scale, optH},
+                        15.0f * scale, 18.0f * scale, hover ? WHITE : Color{226, 214, 196, 255}, 0.5f);
+
+        if (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            picked = i;
+        }
+    }
+
+    return picked;
+}
+
+// Draws the "ARE YOU SURE?" overlay. Returns: 1 = confirm, -1 = cancel, 0 = still deciding.
+static int drawConfirmDialog(const ConfessorAssets& a, const char* chosenText,
+                             bool isSinPrompt, int w, int h, float scale, Vector2 mouse) {
+    DrawRectangle(0, 0, w, h, {0, 0, 0, 170});
+
+    float boxW = w * 0.52f;
+    float boxH = 235.0f * scale;
+    Rectangle box = {(w - boxW) * 0.5f, (h - boxH) * 0.5f, boxW, boxH};
+
+    DrawRectangleRounded(box, 0.05f, 6, {18, 12, 12, 248});
+    DrawRectangleLinesEx(box, 2.2f, isSinPrompt ? Color{210, 66, 62, 245} : Color{212, 176, 118, 245});
+
+    drawCenteredStr(a.serifFont.font, "ARE YOU SURE?", box.x + box.width * 0.5f,
+                    box.y + 24.0f * scale, 30.0f * scale, {245, 226, 192, 255}, 1.5f);
+
+    drawWrappedText(a.sansFont.font, string("\"") + chosenText + "\"",
+                    {box.x + 28.0f * scale, box.y + 74.0f * scale, box.width - 56.0f * scale, 72.0f * scale},
+                    17.5f * scale, 22.0f * scale, {226, 206, 178, 245}, 0.5f);
+
+    float btnW = 165.0f * scale;
+    float btnH = 44.0f * scale;
+    float btnY = box.y + box.height - btnH - 24.0f * scale;
+    Rectangle yesBtn = {box.x + box.width * 0.5f - btnW - 14.0f * scale, btnY, btnW, btnH};
+    Rectangle noBtn = {box.x + box.width * 0.5f + 14.0f * scale, btnY, btnW, btnH};
+
+    bool yesHover = CheckCollisionPointRec(mouse, yesBtn);
+    bool noHover = CheckCollisionPointRec(mouse, noBtn);
+
+    DrawRectangleRounded(yesBtn, 0.14f, 6, yesHover ? Color{138, 42, 38, 250} : Color{92, 28, 28, 240});
+    DrawRectangleLinesEx(yesBtn, 1.8f, {236, 192, 140, 240});
+    drawCenteredStr(a.sansFont.font, "YES, SWEAR IT", yesBtn.x + btnW * 0.5f,
+                    yesBtn.y + 13.0f * scale, 16.0f * scale, WHITE, 0.9f);
+
+    DrawRectangleRounded(noBtn, 0.14f, 6, noHover ? Color{70, 60, 52, 245} : Color{42, 36, 32, 235});
+    DrawRectangleLinesEx(noBtn, 1.8f, {170, 148, 122, 220});
+    drawCenteredStr(a.sansFont.font, "GO BACK", noBtn.x + btnW * 0.5f,
+                    noBtn.y + 13.0f * scale, 16.0f * scale, {232, 220, 200, 255}, 0.9f);
+
+    if (IsKeyPressed(KEY_ENTER) || (yesHover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))) return 1;
+    if (IsKeyPressed(KEY_ESCAPE) || (noHover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT))) return -1;
+    return 0;
+}
+
+// Draws a simple dialogue box at the middle-bottom of the screen (used for Intro & Outro).
+static bool drawSpeechPanel(const ConfessorAssets& a, const char* speaker, const string& text,
+                            const char* prompt, int w, int h, float scale, Color borderCol) {
+    float panelW = w * 0.66f;
+    float panelH = 152.0f * scale;
+    float panelX = (w - panelW) * 0.5f;
+    float panelY = h * 0.52f;
+
+    DrawRectangleRounded({panelX, panelY, panelW, panelH}, 0.05f, 6, {12, 10, 10, 228});
+    DrawRectangleLinesEx({panelX, panelY, panelW, panelH}, 2.0f, borderCol);
+
+    DrawTextEx(a.sansFont.font, speaker,
+               {panelX + 22.0f * scale, panelY + 14.0f * scale},
+               15.0f * scale, 1.4f, {222, 184, 128, 255});
+
+    drawWrappedText(a.serifFont.font, text,
+                    {panelX + 22.0f * scale, panelY + 42.0f * scale, panelW - 44.0f * scale, 70.0f * scale},
+                    20.5f * scale, 26.0f * scale, {244, 234, 216, 255}, 0.6f);
+
+    drawCenteredStr(a.sansFont.font, prompt, w * 0.5f, panelY + panelH - 30.0f * scale,
+                    15.0f * scale, {214, 190, 146, 235}, 1.0f);
+
+    return IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+}
+
+// =============================================================================
+// Public entry point 1: RunConfessorSection
+// =============================================================================
+
+enum class ConfessorPhase {
+    INTRO,
+    QUESTION,
+    CONFIRM,
+    CORRECT_BEAT,
+    OUTRO_CORRECT,
+    WRONG_FLASH
+};
+
+ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) {
+    const LevelConfession& chapter = GetLevelConfession(level);
+    ConfessorAssets a = loadConfessorAssets();
+
+    ConfessorPhase phase = ConfessorPhase::INTRO;
+    int qIndex = 0; // 0..seqQuestionCount-1 are sequence Qs, seqQuestionCount is Sin Q
+    int pendingOption = -1;
+    bool showArchive = false;
+    bool hasExpandedNote = false;
+    LoreNote expandedNote{};
+
+    float phaseTimer = 0.0f;
+    float timeSec = 0.0f;
+    float typeTimer = 0.0f;
+    int shownChars = 0;
+    float heartbeatTimer = 2.4f;
+    float wrongShake = 0.0f;
+
+    bool hasArchiveNotes = false;
+    for (const string& id : notesData.collectedNoteIds) {
+        const LoreNote* n = FindLoreNoteById(id);
+        if (n && n->level < level) {
+            hasArchiveNotes = true;
+            break;
+        }
+    }
+
+    playSfx(a.tapeClick);
+
+    ConfessorOutcome outcome = ConfessorOutcome::PASSED;
+    bool done = false;
+
+    while (!WindowShouldClose() && !done) {
+        float dt = GetFrameTime();
+        if (dt > 0.05f) dt = 0.05f;
+        timeSec += dt;
+        phaseTimer += dt;
+        if (wrongShake > 0.0f) {
+            wrongShake -= dt * 1.4f;
+            if (wrongShake < 0.0f) wrongShake = 0.0f;
+        }
+        if (a.hasDrone) UpdateMusicStream(a.drone);
+
+        int w = GetRenderWidth();
+        int h = GetRenderHeight();
+        float scale = h / 760.0f;
+        if (scale < 0.80f) scale = 0.80f;
+        Vector2 mouse = getMouseRenderPos(w, h);
+
+        bool isSinPrompt = (qIndex >= chapter.seqQuestionCount);
+        const ConfessorQuestion& currentQ = isSinPrompt
+            ? chapter.sinQuestion
+            : chapter.seqQuestions[qIndex];
+        float tension = isSinPrompt ? 0.82f : (0.25f + 0.15f * qIndex);
+        if (phase == ConfessorPhase::WRONG_FLASH) tension = 1.0f;
+
+        // Subtle heartbeat pulse during the final sin confession
+        if (isSinPrompt && phase != ConfessorPhase::OUTRO_CORRECT && phase != ConfessorPhase::WRONG_FLASH) {
+            heartbeatTimer -= dt;
+            if (heartbeatTimer <= 0.0f) {
+                playSfx(a.heartbeat);
+                heartbeatTimer = 1.55f;
+            }
+        }
+
+        // Typewriter reveal for question / intro text
+        const char* activeText = (phase == ConfessorPhase::INTRO) ? chapter.introLine
+                               : (phase == ConfessorPhase::OUTRO_CORRECT) ? chapter.outroCorrect
+                               : currentQ.prompt;
+        int fullLen = (int)string(activeText).size();
+        if (shownChars < fullLen) {
+            typeTimer += dt;
+            if (typeTimer >= 0.022f) {
+                typeTimer = 0.0f;
+                shownChars++;
+                if (shownChars % 3 == 0 && phase != ConfessorPhase::WRONG_FLASH) {
+                    playSfx(a.typeTick);
+                }
+            }
+        }
+
+        BeginDrawing();
+
+        bool reelsSpinning = (phase != ConfessorPhase::WRONG_FLASH);
+        drawConfessorRoom(a, w, h, timeSec, tension, wrongShake, reelsSpinning, chapter.chapterTitle);
+
+        // Desk papers are visible in INTRO and QUESTION phases (unless covered by expanded view)
+        vector<LoreNote> deskPapers = getNotesByArchiveFilter(notesData, level, showArchive);
+
+        if (hasExpandedNote) {
+            if (drawExpandedPaper(a, expandedNote, w, h, scale, mouse)) {
+                hasExpandedNote = false;
+                playSfx(a.paperPut);
+            }
+        } else if (phase == ConfessorPhase::INTRO) {
+            bool toggle = false;
+            int clickedPaper = drawDeskPapers(a, deskPapers, w, h, scale, mouse,
+                                              showArchive, hasArchiveNotes, &toggle);
+            if (toggle) {
+                showArchive = !showArchive;
+                playSfx(a.paperPick);
+            } else if (clickedPaper >= 0) {
+                expandedNote = deskPapers[clickedPaper];
+                hasExpandedNote = true;
+                playSfx(a.paperPick);
+            } else {
+                string vis = string(chapter.introLine).substr(0, shownChars < fullLen ? shownChars : fullLen);
+                if (phaseTimer > 0.25f &&
+                    drawSpeechPanel(a, "THE CONFESSOR", vis, "[ENTER / CLICK]  BEGIN CONFESSION",
+                                    w, h, scale, {168, 130, 86, 220})) {
+                    phase = ConfessorPhase::QUESTION;
+                    phaseTimer = 0.0f;
+                    shownChars = 0;
+                    playSfx(a.tapeClick);
+                }
+            }
+        } else if (phase == ConfessorPhase::QUESTION) {
+            bool toggle = false;
+            int clickedPaper = drawDeskPapers(a, deskPapers, w, h, scale, mouse,
+                                              showArchive, hasArchiveNotes, &toggle);
+            if (toggle) {
+                showArchive = !showArchive;
+                playSfx(a.paperPick);
+            } else if (clickedPaper >= 0) {
+                expandedNote = deskPapers[clickedPaper];
+                hasExpandedNote = true;
+                playSfx(a.paperPick);
+            } else {
+                int picked = drawQuestionPanel(a, currentQ, isSinPrompt, w, h, scale, mouse,
+                                               qIndex + 1, chapter.seqQuestionCount, shownChars);
+                if (picked >= 0) {
+                    pendingOption = picked;
+                    phase = ConfessorPhase::CONFIRM;
+                    phaseTimer = 0.0f;
+                    playSfx(a.tapeClick);
+                }
+            }
+        } else if (phase == ConfessorPhase::CONFIRM) {
+            // Keep the question lightly visible behind the confirm box
+            drawQuestionPanel(a, currentQ, isSinPrompt, w, h, scale, {-100, -100},
+                              qIndex + 1, chapter.seqQuestionCount, fullLen);
+            int choice = drawConfirmDialog(a, currentQ.options[pendingOption],
+                                           isSinPrompt, w, h, scale, mouse);
+            if (choice == -1) {
+                pendingOption = -1;
+                phase = ConfessorPhase::QUESTION;
+                playSfx(a.tapeClick);
+            } else if (choice == 1) {
+                playSfx(a.stampConfirm);
+                if (pendingOption == currentQ.correctIndex) {
+                    phase = ConfessorPhase::CORRECT_BEAT;
+                    phaseTimer = 0.0f;
+                } else {
+                    phase = ConfessorPhase::WRONG_FLASH;
+                    phaseTimer = 0.0f;
+                    wrongShake = 1.0f;
+                    playSfx(a.wrongGavel);
+                    playSfx(a.tapeStop);
+                }
+            }
+        } else if (phase == ConfessorPhase::CORRECT_BEAT) {
+            drawSpeechPanel(a, "THE CONFESSOR",
+                            isSinPrompt ? "You finally said it aloud." : "...Correct. Keep listening.",
+                            "", w, h, scale, {120, 210, 165, 235});
+            if (phaseTimer >= 1.15f) {
+                if (isSinPrompt) {
+                    phase = ConfessorPhase::OUTRO_CORRECT;
+                    phaseTimer = 0.0f;
+                    shownChars = 0;
+                    playSfx(a.bellToll);
+                } else {
+                    qIndex++;
+                    pendingOption = -1;
+                    phase = ConfessorPhase::QUESTION;
+                    phaseTimer = 0.0f;
+                    shownChars = 0;
+                    playSfx(a.tapeClick);
+                }
+            }
+        } else if (phase == ConfessorPhase::OUTRO_CORRECT) {
+            string vis = string(chapter.outroCorrect).substr(0, shownChars < fullLen ? shownChars : fullLen);
+            const char* cont = (level >= 10)
+                ? "[ENTER / CLICK]  STEP INTO THE MORNING"
+                : "[ENTER / CLICK]  PROCEED TO NEXT LEVEL";
+            if (phaseTimer > 0.45f &&
+                drawSpeechPanel(a, "THE CONFESSOR — CONFESSION ACCEPTED", vis, cont,
+                                w, h, scale, {135, 225, 175, 240})) {
+                outcome = ConfessorOutcome::PASSED;
+                done = true;
+            }
+        } else if (phase == ConfessorPhase::WRONG_FLASH) {
+            float flashA = 1.0f - (phaseTimer / 1.55f);
+            if (flashA < 0.0f) flashA = 0.0f;
+            DrawRectangle(0, 0, w, h, {150, 16, 20, (unsigned char)(140 * flashA)});
+            drawCenteredStr(a.serifFont.font, "LIES.", w * 0.5f, h * 0.44f,
+                            68.0f * scale, {255, 220, 210, 255}, 3.0f);
+            drawCenteredStr(a.sansFont.font, "FACE THE NIGHT WATCH PENALTY",
+                            w * 0.5f, h * 0.56f, 22.0f * scale, {255, 185, 175, 240}, 1.5f);
+            if (phaseTimer >= 1.55f) {
+                outcome = ConfessorOutcome::FAILED_NEED_PENALTY;
+                done = true;
+            }
+        }
+
+        EndDrawing();
+    }
+
+    if (WindowShouldClose()) outcome = ConfessorOutcome::WINDOW_CLOSED;
+    unloadConfessorAssets(a);
+    return outcome;
+}
+
+// =============================================================================
+// Public entry point 2: RunRevelationScreen (shown after surviving the penalty)
+// =============================================================================
+
+bool RunRevelationScreen(int level, const NotesSaveData& notesData) {
+    const LevelConfession& chapter = GetLevelConfession(level);
+    ConfessorAssets a = loadConfessorAssets();
+
+    bool showArchive = false;
+    bool hasExpandedNote = false;
+    LoreNote expandedNote{};
+    bool hasArchiveNotes = false;
+    for (const string& id : notesData.collectedNoteIds) {
+        const LoreNote* n = FindLoreNoteById(id);
+        if (n && n->level < level) {
+            hasArchiveNotes = true;
+            break;
+        }
+    }
+
+    float timeSec = 0.0f;
+    float enterDelay = 0.0f;
+    playSfx(a.bellToll);
+
+    bool done = false;
+    while (!WindowShouldClose() && !done) {
+        float dt = GetFrameTime();
+        if (dt > 0.05f) dt = 0.05f;
+        timeSec += dt;
+        enterDelay += dt;
+        if (a.hasDrone) UpdateMusicStream(a.drone);
+
+        int w = GetRenderWidth();
+        int h = GetRenderHeight();
+        float scale = h / 760.0f;
+        if (scale < 0.80f) scale = 0.80f;
+        Vector2 mouse = getMouseRenderPos(w, h);
+
+        BeginDrawing();
+        drawConfessorRoom(a, w, h, timeSec, 0.2f, 0.0f, true, chapter.chapterTitle);
+
+        vector<LoreNote> deskPapers = getNotesByArchiveFilter(notesData, level, showArchive);
+
+        if (hasExpandedNote) {
+            if (drawExpandedPaper(a, expandedNote, w, h, scale, mouse)) {
+                hasExpandedNote = false;
+                playSfx(a.paperPut);
+            }
+        } else {
+            bool toggle = false;
+            int clickedPaper = drawDeskPapers(a, deskPapers, w, h, scale, mouse,
+                                              showArchive, hasArchiveNotes, &toggle);
+            if (toggle) {
+                showArchive = !showArchive;
+                playSfx(a.paperPick);
+            } else if (clickedPaper >= 0) {
+                expandedNote = deskPapers[clickedPaper];
+                hasExpandedNote = true;
+                playSfx(a.paperPick);
+            }
+
+            // Revelation panel showing true sequence + sin to confess
+            float panelW = w * 0.72f;
+            float panelH = h * 0.36f;
+            float panelX = (w - panelW) * 0.5f;
+            float panelY = h * 0.36f;
+            DrawRectangleRounded({panelX, panelY, panelW, panelH}, 0.04f, 6, {14, 12, 10, 232});
+            DrawRectangleLinesEx({panelX, panelY, panelW, panelH}, 2.2f, {225, 186, 118, 240});
+
+            drawCenteredStr(a.serifFont.font, "YOU SURVIVED — THE TRUTH REVEALED",
+                            w * 0.5f, panelY + 14.0f * scale, 22.0f * scale, {245, 214, 148, 255}, 1.2f);
+
+            float y = panelY + 52.0f * scale;
+            DrawTextEx(a.sansFont.font, "TRUE SEQUENCE OF EVENTS:",
+                       {panelX + 24.0f * scale, y}, 14.0f * scale, 1.1f, {212, 174, 120, 255});
+            y = drawWrappedText(a.serifFont.font, chapter.revelationSummary,
+                                {panelX + 24.0f * scale, y + 20.0f * scale, panelW - 48.0f * scale, 90.0f * scale},
+                                18.0f * scale, 23.0f * scale, {242, 232, 212, 255}, 0.5f);
+
+            y += 10.0f * scale;
+            DrawTextEx(a.sansFont.font, "THE SIN YOU HAD TO CONFESS:",
+                       {panelX + 24.0f * scale, y}, 14.0f * scale, 1.1f, {236, 116, 108, 255});
+            const char* trueSin = chapter.sinQuestion.options[chapter.sinQuestion.correctIndex];
+            drawWrappedText(a.serifFont.font, trueSin,
+                            {panelX + 24.0f * scale, y + 20.0f * scale, panelW - 48.0f * scale, 60.0f * scale},
+                            18.5f * scale, 23.0f * scale, {255, 218, 206, 255}, 0.5f);
+
+            // Continue button
+            Rectangle btn = {w * 0.5f - 150.0f * scale, panelY + panelH - 48.0f * scale, 300.0f * scale, 36.0f * scale};
+            bool hover = CheckCollisionPointRec(mouse, btn);
+            DrawRectangleRounded(btn, 0.16f, 6, hover ? Color{92, 68, 42, 245} : Color{56, 40, 26, 235});
+            DrawRectangleLinesEx(btn, 1.6f, {225, 188, 128, 235});
+            const char* btnText = (level >= 10) ? "CONTINUE TO ENDING" : "CONTINUE TO NEXT LEVEL";
+            drawCenteredStr(a.sansFont.font, btnText, btn.x + btn.width * 0.5f,
+                            btn.y + 9.0f * scale, 15.0f * scale, {246, 234, 212, 255}, 0.9f);
+
+            if (enterDelay > 0.6f && !hasExpandedNote &&
+                (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
+                 (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))) {
+                playSfx(a.tapeClick);
+                done = true;
+            }
+        }
+
+        EndDrawing();
+    }
+
+    bool ok = !WindowShouldClose();
+    unloadConfessorAssets(a);
+    return ok;
+}
