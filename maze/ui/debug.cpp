@@ -41,6 +41,11 @@ const ButtonColors DBG_PENALTY_BTN = {
     {78, 35, 28, 255}, {115, 50, 38, 255}, {140, 62, 48, 255}, {215, 125, 95, 230}, WHITE
 };
 
+static void drawDebugText(const CleanFont& uiFont, const char* text, float x, float y,
+                          float size, Color color) {
+    DrawTextEx(uiFont.font, text, {x, y}, size, 1.0f, color);
+}
+
 // =============================================================================
 // Layout & slider input
 // =============================================================================
@@ -249,7 +254,8 @@ static GridPos findAlertTarget(const MazeGameState& state) {
 }
 
 static void drawDebugLiveStats(const MazeGameState& state, const DebugLayout& layout,
-                               float startY, int smallFont, float uiScale) {
+                               const CleanFont& uiFont, float startY,
+                               int smallFont, float uiScale) {
     float step = 21.0f * uiScale;
     int playerRow = (int)floorf(state.player.pos.y / TILE_SIZE);
     int playerCol = (int)floorf(state.player.pos.x / TILE_SIZE);
@@ -268,54 +274,55 @@ static void drawDebugLiveStats(const MazeGameState& state, const DebugLayout& la
     if (totalSec < 0) totalSec = 0;
 
     int x = (int)layout.innerX;
-    DrawText(TextFormat("FPS: %d  |  Elapsed: %02d:%02d%s",
-                        GetFPS(), totalSec / 60, totalSec % 60,
-                        state.timerPaused ? " [P]" : ""),
-             x, (int)startY, smallFont, {190, 210, 195, 255});
+    drawDebugText(uiFont, TextFormat("FPS: %d  |  Elapsed: %02d:%02d%s",
+                                     GetFPS(), totalSec / 60, totalSec % 60,
+                                     state.timerPaused ? " [P]" : ""),
+                  (float)x, startY, (float)smallFont, {190, 210, 195, 255});
 
-    DrawText(TextFormat("Monster: %s%s",
-                        Monster::stateName(state.monster.getState()),
-                        state.monsterHasLos ? " [LOS]" : ""),
-             x, (int)(startY + step), smallFont, stateCol);
+    drawDebugText(uiFont, TextFormat("Monster: %s%s",
+                                     Monster::stateName(state.monster.getState()),
+                                     state.monsterHasLos ? " [LOS]" : ""),
+                  (float)x, startY + step, (float)smallFont, stateCol);
 
-    DrawText(TextFormat("M-Spd: %.0f / %.0f / %.0f",
-                        state.levelCfg.monsterSearchSpeed,
-                        state.levelCfg.monsterInvestigateSpeed,
-                        state.levelCfg.monsterChaseSpeed),
-             x, (int)(startY + step * 2), smallFont, {215, 180, 185, 255});
+    drawDebugText(uiFont, TextFormat("M-Spd: %.0f / %.0f / %.0f",
+                                     state.levelCfg.monsterSearchSpeed,
+                                     state.levelCfg.monsterInvestigateSpeed,
+                                     state.levelCfg.monsterChaseSpeed),
+                  (float)x, startY + step * 2, (float)smallFont, {215, 180, 185, 255});
 
-    DrawText(TextFormat("BFS Ring: %.0f-%.0ft | Hear: %.1f/%.1ft",
-                        state.levelCfg.searchMinRadiusTiles,
-                        state.levelCfg.searchMaxRadiusTiles,
-                        state.levelCfg.closeSenseWalkTiles,
-                        state.levelCfg.closeSenseSprintTiles),
-             x, (int)(startY + step * 3), smallFont, {195, 150, 255, 255});
+    drawDebugText(uiFont, TextFormat("BFS Ring: %.0f-%.0ft | Hear: %.1f/%.1ft",
+                                     state.levelCfg.searchMinRadiusTiles,
+                                     state.levelCfg.searchMaxRadiusTiles,
+                                     state.levelCfg.closeSenseWalkTiles,
+                                     state.levelCfg.closeSenseSprintTiles),
+                  (float)x, startY + step * 3, (float)smallFont, {195, 150, 255, 255});
 
     const char* lureTag = state.activeLure.active
         ? TextFormat("(%.1fs)", state.activeLure.timer)
         : "";
-    DrawText(TextFormat("Lures: %d%s  |  Stam: %.0f%%",
-                        state.luresRemaining, lureTag, state.player.stamina),
-             x, (int)(startY + step * 4), smallFont, {140, 230, 245, 255});
+    drawDebugText(uiFont, TextFormat("Lures: %d%s  |  Stam: %.0f%%",
+                                     state.luresRemaining, lureTag, state.player.stamina),
+                  (float)x, startY + step * 4, (float)smallFont, {140, 230, 245, 255});
 
-    DrawText(TextFormat("Grid: %dx%d  (Loops: %d)",
-                        state.maze.getRows(), state.maze.getCols(), state.maze.getLoopsAdded()),
-             x, (int)(startY + step * 5), smallFont, {195, 190, 210, 255});
+    drawDebugText(uiFont, TextFormat("Grid: %dx%d  (Loops: %d)",
+                                     state.maze.getRows(), state.maze.getCols(), state.maze.getLoopsAdded()),
+                  (float)x, startY + step * 5, (float)smallFont, {195, 190, 210, 255});
 
-    DrawText(TextFormat("Player: (%d,%d)  Exit: (%d,%d)",
-                        playerRow, playerCol,
-                        state.maze.getExit().row, state.maze.getExit().col),
-             x, (int)(startY + step * 6), smallFont, {110, 245, 140, 255});
+    drawDebugText(uiFont, TextFormat("Player: (%d,%d)  Exit: (%d,%d)",
+                                     playerRow, playerCol,
+                                     state.maze.getExit().row, state.maze.getExit().col),
+                  (float)x, startY + step * 6, (float)smallFont, {110, 245, 140, 255});
 
     Color keysCol = unlocked ? Color{100, 255, 195, 255} : Color{255, 195, 95, 255};
-    DrawText(TextFormat("Keys: %d/%d  (%s)",
-                        state.keysCollected, state.maze.getTotalChests(),
-                        unlocked ? "OPEN" : "LOCKED"),
-             x, (int)(startY + step * 7), smallFont, keysCol);
+    drawDebugText(uiFont, TextFormat("Keys: %d/%d  (%s)",
+                                     state.keysCollected, state.maze.getTotalChests(),
+                                     unlocked ? "OPEN" : "LOCKED"),
+                  (float)x, startY + step * 7, (float)smallFont, keysCol);
 }
 
 void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallbacks& callbacks,
-                      const DebugLayout& layout, float uiScale, Vector2 mousePos,
+                      const CleanFont& uiFont, const DebugLayout& layout,
+                      float uiScale, Vector2 mousePos,
                       void (*onLoadLevel)(MazeGameState&, MazeAudio&, int)) {
     DrawRectangleRec(layout.panel, DBG_PANEL_BG);
     DrawRectangleLinesEx(layout.panel, minScaled(1.5f, uiScale, 1.5f), DBG_PANEL_BORDER);
@@ -325,32 +332,31 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
     int smallFont = (int)roundf(13.0f * uiScale);
     float sepThick = minScaled(1.0f, uiScale, 1.0f);
 
-    DrawText(TextFormat("DEBUG MODE (LVL %d/%d)", state.currentLevel, MAX_LEVELS),
-             (int)layout.innerX, (int)(layout.panel.y + 16.0f * uiScale),
-             h1Font, DBG_HEADER);
-    DrawText("Ctrl+D to close  |  Space: Lure",
-             (int)layout.innerX, (int)(layout.panel.y + 44.0f * uiScale),
-             smallFont, DBG_SUBHEADER);
+    drawDebugText(uiFont, TextFormat("DEBUG MODE (LVL %d/%d)", state.currentLevel, MAX_LEVELS),
+                  layout.innerX, layout.panel.y + 16.0f * uiScale, (float)h1Font, DBG_HEADER);
+    drawDebugText(uiFont, "Ctrl+D to close  |  Space: Lure",
+                  layout.innerX, layout.panel.y + 44.0f * uiScale,
+                  (float)smallFont, DBG_SUBHEADER);
     DrawLineEx({layout.innerX, layout.panel.y + 70.0f * uiScale},
                {layout.innerX + layout.innerW, layout.panel.y + 70.0f * uiScale},
                sepThick, DBG_SEPARATOR);
 
     // Level navigation buttons
     if (drawButton(layout.prevLvlBtn, "< Prev Lvl", smallFont, uiScale, mousePos,
-                   DBG_NAV_BTN)) {
+                   DBG_NAV_BTN, uiFont)) {
         int prevLvl = (state.currentLevel > 1) ? state.currentLevel - 1 : MAX_LEVELS;
         onLoadLevel(state, audio, prevLvl);
     }
     if (drawButton(layout.nextLvlBtn, "Next Lvl >", smallFont, uiScale, mousePos,
-                   DBG_NAV_BTN)) {
+                   DBG_NAV_BTN, uiFont)) {
         int nextLvl = (state.currentLevel < MAX_LEVELS) ? state.currentLevel + 1 : 1;
         onLoadLevel(state, audio, nextLvl);
     }
 
     // 1..10 quick jump grid
-    DrawText("Jump to Level (Keys 1-9, 0=10):",
-             (int)layout.innerX, (int)(layout.gridTopY - 18.0f * uiScale),
-             smallFont, {205, 195, 215, 255});
+    drawDebugText(uiFont, "Jump to Level (Keys 1-9, 0=10):",
+                  layout.innerX, layout.gridTopY - 18.0f * uiScale,
+                  (float)smallFont, {205, 195, 215, 255});
     for (int lvl = 1; lvl <= MAX_LEVELS; lvl++) {
         int row = (lvl - 1) / 5;
         int col = (lvl - 1) % 5;
@@ -363,15 +369,15 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
         const ButtonColors& style = (lvl == state.currentLevel)
             ? DBG_LEVEL_ACTIVE
             : DBG_LEVEL_IDLE;
-        if (drawButton(btn, TextFormat("%d", lvl), smallFont, uiScale, mousePos, style)) {
+        if (drawButton(btn, TextFormat("%d", lvl), smallFont, uiScale, mousePos, style, uiFont)) {
             onLoadLevel(state, audio, lvl);
         }
     }
 
     // Speed slider
-    DrawText(TextFormat("Walk Speed: %.0f px/s", state.player.speed),
-             (int)layout.innerX, (int)(layout.speedTrack.y - 24.0f * uiScale),
-             labelFont, {235, 215, 180, 255});
+    drawDebugText(uiFont, TextFormat("Walk Speed: %.0f px/s", state.player.speed),
+                  layout.innerX, layout.speedTrack.y - 24.0f * uiScale,
+                  (float)labelFont, {235, 215, 180, 255});
     float frac = clampf((state.player.speed - DEBUG_SPEED_MIN) / (DEBUG_SPEED_MAX - DEBUG_SPEED_MIN),
                         0.0f, 1.0f);
     DrawRectangleRounded(layout.speedTrack, 0.5f, 6, {42, 38, 54, 255});
@@ -386,22 +392,22 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
 
     // Action buttons
     if (drawButton(layout.resetSpeedBtn, "Reset Speed (180)", smallFont, uiScale, mousePos,
-                   DBG_RESET_SPEED_BTN)) {
+                   DBG_RESET_SPEED_BTN, uiFont)) {
         state.player.speed = DEFAULT_WALK_SPEED;
     }
     if (drawButton(layout.regenBtn, "Generate New Maze", labelFont, uiScale, mousePos,
-                   DBG_REGEN_BTN)) {
+                   DBG_REGEN_BTN, uiFont)) {
         onLoadLevel(state, audio, state.currentLevel);
     }
     if (drawButton(layout.alertBtn, "Simulate Chest Alert", smallFont, uiScale, mousePos,
-                   DBG_ALERT_BTN)) {
+                   DBG_ALERT_BTN, uiFont)) {
         GridPos target = findAlertTarget(state);
         state.monster.triggerAlert(target);
         state.showBanner(TextFormat("DEBUG: Monster ALERTED to (%d, %d)!", target.row, target.col),
                          {255, 185, 75, 255}, 3.0f);
     }
     if (drawButton(layout.timerBtn, state.timerPaused ? "Resume Timer" : "Pause Timer",
-                   smallFont, uiScale, mousePos, DBG_TIMER_BTN)) {
+                   smallFont, uiScale, mousePos, DBG_TIMER_BTN, uiFont)) {
         state.timerPaused = !state.timerPaused;
     }
 
@@ -409,15 +415,16 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
     if (callbacks.onChestChallenge || callbacks.onPenaltyChallenge) {
         if (callbacks.onChestChallenge &&
             drawButton(layout.testRhythmBtn, "Test Rhythm", smallFont, uiScale, mousePos,
-                       DBG_RHYTHM_BTN)) {
+                       DBG_RHYTHM_BTN, uiFont)) {
             PauseMusicStream(audio.ambience);
             StopSound(audio.lureActive);
-            callbacks.onChestChallenge(state.currentLevel, &state.externalWindowClosed);
+            callbacks.onChestChallenge(state.currentLevel, state.keysCollected,
+                                        &state.externalWindowClosed);
             ResumeMusicStream(audio.ambience);
         }
         if (callbacks.onPenaltyChallenge &&
             drawButton(layout.testPenaltyBtn, "Test Penalty", smallFont, uiScale, mousePos,
-                       DBG_PENALTY_BTN)) {
+                       DBG_PENALTY_BTN, uiFont)) {
             PauseMusicStream(audio.ambience);
             StopSound(audio.lureActive);
             callbacks.onPenaltyChallenge(state.currentLevel, &state.externalWindowClosed);
@@ -426,5 +433,5 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
         lastBottom = layout.testRhythmBtn.y + layout.testRhythmBtn.height;
     }
 
-    drawDebugLiveStats(state, layout, lastBottom + 18.0f * uiScale, smallFont, uiScale);
+    drawDebugLiveStats(state, layout, uiFont, lastBottom + 18.0f * uiScale, smallFont, uiScale);
 }

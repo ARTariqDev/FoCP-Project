@@ -88,7 +88,7 @@ The game is divided into distinct modules connected through the root `main.cpp` 
 
 The first module. The goal of the maze is to avoid the "Stalker", unlock `N` compulsory chests along the way, and escape through the outer-perimeter exit as fast as possible. Across 10 levels, `N` follows `(level + 1) / 2` (`1, 1, 2, 2, 3, 3, 4, 4, 5, 5` — 1 chest on Levels 1-2 up to 5 chests on Levels 9-10).
 
-In the full game, keys are not free pickups. Opening a chest pauses the maze and launches a Rhythm Challenge (Module 2). Passing it (>= 50% hits) awards the key and unlocks 2-3 torn lore papers (`3` on Levels 1-2, `2` per chest on Levels 3-10) saved in `notes.json`. Failing it alerts the Stalker to that exact chest tile once the maze resumes.
+In the full game, keys are not free pickups. Reaching a chest pauses the maze and opens a red pixel-art ritual prompt; press `Enter` or `Space` to start the Rhythm Challenge (Module 2), or `Esc` to leave it for later. Passing (>= 50% hits) awards the key and saves 2-3 torn lore papers (`3` on Levels 1-2, `2` per chest on Levels 3-10) in `notes.json`. Failing alerts the Stalker to that exact chest tile once the maze resumes.
 
 ### Player Mechanics
 
@@ -100,7 +100,7 @@ In the full game, keys are not free pickups. Opening a chest pauses the maze and
 
 Randomized Prim's algorithm is used to generate each maze so every run is different. The grid starts filled with walls, carves from the top-left odd cell `(1, 1)`, and repeatedly connects random frontier cells 2 tiles away into a spanning tree with no isolated pockets. Prim's naturally creates lots of dead ends, which fits the horror theme well.
 
-After Prim's finishes, 5% to 10% of dead-end interior walls are removed to create loops so the player actually has escape routes around a corridor-blocking monster. The locked exit is placed along the outer perimeter at the farthest reachable point from spawn, and compulsory chests are placed in dead ends and high-distance tiles away from spawn.
+After Prim's finishes, 5% to 10% of dead-end interior walls are removed to create loops so the player actually has escape routes around a corridor-blocking monster. The locked exit is placed along the outer perimeter at the farthest reachable point from spawn. Chest locations are procedural: the generator prefers distant dead ends, then other high-distance floor tiles, and finally fallback tiles away from spawn. Their rhythm levels are assigned by the order the player collects them, not by fixed map coordinates.
 
 ### Stalker / Monster Mechanics
 
@@ -168,19 +168,20 @@ Press `Ctrl + Q` (or `F1`) to open the Penalty debug panel (`debug/penalty_debug
 
 ### What the game is
 
-A punchy, four-lane rhythm game made with Raylib that launches whenever you open a lore chest in the Maze (or standalone via `make run rythm`). Duration scales by level pair so repeated chests in later levels stay brisk and fair:
+A punchy, four-lane rhythm game made with Raylib that starts after the player accepts a chest prompt in the Maze (or from its standalone title screen via `make run rythm`). Rhythm levels increase in difficulty and duration:
 
-- **Levels 1-2:** `15 seconds`
-- **Levels 3-4:** `20 seconds`
-- **Levels 5-6:** `25 seconds`
-- **Levels 7-8:** `30 seconds`
-- **Levels 9-10:** `40 seconds`
+- **Level 1:** `15 seconds`
+- **Level 2:** `30 seconds`
+- **Level 3:** `45 seconds`
+- **Level 4:** `60 seconds`
+
+Maze chests use these rhythm levels in collection order. A maze with one chest uses Rhythm Level 2. Mazes with two, three, or four chests use Levels `1-2`, `1-3`, or `1-4`, respectively. For additional chests, Levels 3 and 4 alternate after the fourth chest (for example, five chests use `1, 2, 3, 4, 3`).
 
 Skulls fall down a crisp, tutorial-matching 4-lane pixel highway straight **onto** the `D / 1`, `F / 2`, `J / 3`, `K / 4` receptor keycap boxes, with the hit line centered directly through the letters. Halfway through each ritual, paired notes occasionally drop for extra tension.
 
 ### Starting and playing
 
-- On the standalone title screen, press any key or click **Begin the Ritual** (when launched from a chest in the Maze, the ritual starts directly).
+- On the standalone title screen, press any key or click **Begin the Ritual**. From a maze chest, accept the prompt with `Enter` or `Space`; the selected ritual starts directly.
 - Use **D, F, J, K** or their alternatives **1, 2, 3, 4**, from left lane to right lane.
 - Press the matching key when a skull lands on its letter box. Keycaps light up both when a skull enters the target zone and when you press the key.
 - A skull that passes the hit area counts as a miss. Tapping an empty/wrong lane simply shows **OFF BEAT** without destroying a passing note so you can still recover.
@@ -205,7 +206,7 @@ Press `Ctrl + Q` (or `F1`) to open the Rhythm debug panel (`debug/rythm_debug.cp
 The rhythm logic lives in `rythm/rythm.cpp` (`RunRhythmSection()`), with `rythm/main.cpp` acting as the standalone window wrapper and `debug/rythm_debug.cpp` providing the debug panel and radius overlay. It loads its art and sounds, runs the active screen one frame at a time, and returns the win/fail outcome back to the caller.
 
 - **Game screens:** A state remembers which screen is active: `TITLE` waits to start, `PLAYING` runs the rhythm game, `WIN` shows success, and `SCARE` shows the failure effect.
-- **`GetRhythmDurationForLevel()` & `BuildChart()`:** Picks the level's ritual duration (`15s` to `40s`) and generates the randomized skull chart with paired notes in the second half.
+- **`GetRhythmDurationForLevel()` & `BuildChart()`:** Picks the level's ritual duration (`15s` to `60s`) and generates the randomized skull chart with paired notes in the second half.
 - **`startGame()`:** Resets the timer, score, misses, notes, and monster, then starts the music.
 - **Playing a note:** Checks pressed lane keys (ignoring `Ctrl`-held debug combos) against nearby skulls centered on the keycap row and awards points based on distance.
 - **`registerMiss()` and `failGame()`:** Counts misses and paces the monster's steps. If the 50% hit goal can no longer be met, stops the music, plays the scare sound, and switches to `SCARE`.

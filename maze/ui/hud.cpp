@@ -472,6 +472,96 @@ void drawStatusBanner(const MazeGameState& state, const CleanFont& uiFont,
     drawHudText(uiFont, state.bannerText.c_str(), (float)(bannerX + padX), (float)(bannerY + padY), (float)fontSize, fg);
 }
 
+void drawChestRitualPrompt(const MazeGameState& state, const MazeTextures& textures,
+                           const CleanFont& uiFont, int viewW, int viewH, float timeSec) {
+    float scaleX = (float)viewW / 1280.0f;
+    float scaleY = (float)viewH / 720.0f;
+    float scale = scaleX < scaleY ? scaleX : scaleY;
+    if (scale < 0.7f) scale = 0.7f;
+    if (scale > 1.25f) scale = 1.25f;
+
+    DrawRectangle(0, 0, viewW, viewH, {0, 0, 0, 178});
+
+    float panelW = 760.0f * scale;
+    float panelH = 300.0f * scale;
+    if (panelW > viewW - 32.0f) panelW = (float)viewW - 32.0f;
+    if (panelH > viewH - 32.0f) panelH = (float)viewH - 32.0f;
+    Rectangle panel = {
+        ((float)viewW - panelW) * 0.5f,
+        ((float)viewH - panelH) * 0.5f,
+        panelW,
+        panelH
+    };
+
+    drawPixelBox(panel, {16, 5, 10, 250}, {190, 38, 48, 255}, 4.0f * scale);
+    DrawRectangle((int)(panel.x + 12.0f * scale),
+                  (int)(panel.y + 12.0f * scale),
+                  (int)(panel.width - 24.0f * scale),
+                  (int)(3.0f * scale), {120, 25, 34, 255});
+
+    const char* title = "CHEST RITUAL";
+    const float titleSize = 25.0f * scale;
+    Vector2 titleMeasure = MeasureTextEx(uiFont.font, title, titleSize, 1.0f);
+    DrawTextEx(uiFont.font, title,
+               {panel.x + (panel.width - titleMeasure.x) * 0.5f,
+                panel.y + 22.0f * scale},
+               titleSize, 1.0f, {255, 104, 104, 255});
+
+    if (textures.chest.id > 0 && textures.chest.width > 0 && textures.chest.height > 0) {
+        float chestSize = 62.0f * scale;
+        Rectangle source = {0, 0, (float)textures.chest.width, (float)textures.chest.height};
+        Rectangle destination = {
+            panel.x + (panel.width - chestSize) * 0.5f,
+            panel.y + 58.0f * scale,
+            chestSize,
+            chestSize
+        };
+        DrawTexturePro(textures.chest, source, destination, {0, 0}, 0.0f, WHITE);
+    }
+
+    for (int i = 0; i < 5; i++) {
+        float pulse = 0.35f + 0.65f * fabsf(sinf(timeSec * 5.0f + i * 0.7f));
+        float barH = (10.0f + 28.0f * pulse) * scale;
+        float barW = 5.0f * scale;
+        float baseY = panel.y + 93.0f * scale;
+        float leftX = panel.x + panel.width * 0.28f + i * 9.0f * scale;
+        float rightX = panel.x + panel.width * 0.72f - i * 9.0f * scale;
+        Color bar = i % 2 == 0 ? Color{220, 48, 56, 255} : Color{126, 28, 38, 255};
+        DrawRectangle((int)leftX, (int)(baseY - barH * 0.5f),
+                      (int)barW, (int)barH, bar);
+        DrawRectangle((int)rightX, (int)(baseY - barH * 0.5f),
+                      (int)barW, (int)barH, bar);
+    }
+
+    auto drawCentered = [&](const char* text, float y, float fontSize, Color color) {
+        Vector2 measured = MeasureTextEx(uiFont.font, text, fontSize, 1.0f);
+        DrawTextEx(uiFont.font, text,
+                   {panel.x + (panel.width - measured.x) * 0.5f, y},
+                   fontSize, 1.0f, color);
+    };
+
+    drawCentered("START DANCING TO COLLECT LORE",
+                 panel.y + 130.0f * scale, 19.0f * scale, {255, 228, 218, 255});
+    const int rhythmLevel = getRhythmLevelForChest(
+        state.maze.getTotalChests(), state.keysCollected);
+    drawCentered(TextFormat("CHEST %d / %d   -   RITUAL LEVEL %d",
+                            state.keysCollected + 1, state.maze.getTotalChests(), rhythmLevel),
+                 panel.y + 163.0f * scale, 13.0f * scale, {235, 105, 105, 255});
+
+    Rectangle startButton = {
+        panel.x + panel.width * 0.20f,
+        panel.y + panel.height - 70.0f * scale,
+        panel.width * 0.60f,
+        40.0f * scale
+    };
+    drawPixelBox(startButton, {62, 12, 19, 255}, {228, 54, 64, 255}, 2.5f * scale);
+    drawCentered("PRESS ENTER OR SPACE TO DANCE",
+                 startButton.y + 11.0f * scale, 13.0f * scale, WHITE);
+    drawCentered("ESC: LEAVE THE CHEST FOR NOW",
+                 panel.y + panel.height - 23.0f * scale, 10.0f * scale,
+                 {190, 125, 130, 255});
+}
+
 void drawPauseMenu(MazeGameState& state, MazeAudio& audio, const MazeCallbacks& callbacks,
                    const CleanFont& serif, const CleanFont& sans,
                    int viewW, int viewH, float uiScale, Vector2 mousePos,

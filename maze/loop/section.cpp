@@ -371,13 +371,19 @@ MazeSessionExit RunMazeSection(int startLevel, const MazeCallbacks& callbacks) {
         Vector2 mousePos = getScaledMousePosition(viewW, viewH);
         bool shiftDown = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
 
-        handleGlobalInput(state, audio, shiftDown);
+        if (state.phase == GamePhase::CHEST_PROMPT) {
+            updateChestRitualPrompt(state, audio, callbacks);
+        } else {
+            handleGlobalInput(state, audio, shiftDown);
+        }
         if (state.returnToMenu) break;
 
         updateGameplay(state, audio, callbacks, shiftDown, dt);
 
         DebugLayout dbg = buildDebugLayout(viewW, viewH, uiScale);
-        handleDebugSliderInput(state, dbg, mousePos);
+        if (state.phase != GamePhase::CHEST_PROMPT) {
+            handleDebugSliderInput(state, dbg, mousePos);
+        }
         ViewBounds view = updateCamera(state, dbg, viewW, viewH, dt);
 
         float timeSec = (float)GetTime();
@@ -392,7 +398,7 @@ MazeSessionExit RunMazeSection(int startLevel, const MazeCallbacks& callbacks) {
         BeginMode2D(state.camera);
         drawMazeTiles(state.maze, textures, view, state.isExitUnlocked(), exitPulse);
         drawMazeDecor(state.decor, textures, view, timeSec);
-        drawActiveLure(state.activeLure, textures, timeSec);
+        drawActiveLure(state.activeLure, textures, pauseSans, timeSec);
         drawPlayerSprite(state.player, textures, lanternFlicker);
         drawMonsterSprite(state.monster, state.currentLevel, textures);
         drawDebugWorldOverlays(state);
@@ -405,8 +411,8 @@ MazeSessionExit RunMazeSection(int startLevel, const MazeCallbacks& callbacks) {
             if (state.levelFadeTimer < 0.0f) state.levelFadeTimer = 0.0f;
         }
         if (state.phase != GamePhase::JUMPSCARE) {
-            if (state.debugMode) {
-                drawDebugSidebar(state, audio, callbacks, dbg, uiScale, mousePos, loadLevel);
+            if (state.debugMode && state.phase != GamePhase::CHEST_PROMPT) {
+                drawDebugSidebar(state, audio, callbacks, pauseSans, dbg, uiScale, mousePos, loadLevel);
             } else {
                 drawMazeHud(state, audio, textures, pauseSans, viewW, viewH, uiScale, mousePos, timeSec);
             }
@@ -415,9 +421,12 @@ MazeSessionExit RunMazeSection(int startLevel, const MazeCallbacks& callbacks) {
             drawJumpscareScreen(state, textures, viewW, viewH, uiScale);
         }
 
+        if (state.phase == GamePhase::CHEST_PROMPT) {
+            drawChestRitualPrompt(state, textures, pauseSans, viewW, viewH, timeSec);
+        }
         drawPauseMenu(state, audio, callbacks, pauseSerif, pauseSans,
                       viewW, viewH, uiScale, mousePos, restartCurrentLevel);
-        drawEndOverlay(state, viewW, viewH, uiScale);
+        drawEndOverlay(state, pauseSans, viewW, viewH, uiScale);
 
         drawFadeOverlay(viewW, viewH, state.levelFadeTimer / 0.55f);
         EndDrawing();

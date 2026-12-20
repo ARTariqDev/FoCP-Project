@@ -12,13 +12,29 @@
 
 namespace {
 
-// Duration scales cleanly by level pair: L1-2=15s, L3-4=20s, L5-6=25s, L7-8=30s, L9-10=40s
 constexpr float GetRhythmDurationForLevel(int level) {
-    if (level <= 2) return 15.0f;
-    if (level <= 4) return 20.0f;
-    if (level <= 6) return 25.0f;
-    if (level <= 8) return 30.0f;
-    return 40.0f;
+    if (level <= 1) return 15.0f;
+    if (level == 2) return 30.0f;
+    if (level == 3) return 45.0f;
+    return 60.0f;
+}
+
+int GetRhythmDifficultyLevel(int level) {
+    return std::clamp(level, 1, 4);
+}
+
+float GetNoteFlightTime(int level, float progress) {
+    const float difficulty = static_cast<float>(GetRhythmDifficultyLevel(level) - 1);
+    const float speedUp = std::clamp(progress, 0.0f, 1.0f);
+    return std::max(0.85f,
+        2.10f - difficulty * 0.13f - speedUp * (0.55f + difficulty * 0.05f));
+}
+
+float GetNoteInterval(int level, float progress) {
+    const float difficulty = static_cast<float>(GetRhythmDifficultyLevel(level) - 1);
+    const float speedUp = std::clamp(progress, 0.0f, 1.0f);
+    return std::max(0.45f,
+        0.95f - difficulty * 0.07f - speedUp * (0.28f + difficulty * 0.04f));
 }
 // Hit windows are expressed as multiples of the receptor keycap height (`keyH`)
 // so the timing feels identical on every monitor and centers right on the keycaps.
@@ -63,14 +79,13 @@ struct BloodDrop {
 };
 
 struct TextureSet {
-    Texture2D title{};
-    Texture2D gameplay{};
+    Texture2D wall{};
     Texture2D floor{};
     Texture2D bones{};
     Texture2D chains{};
     Texture2D blood{};
     Texture2D player{};
-    Texture2D door{};
+    Texture2D piano{};
     Texture2D monster{};
     Texture2D monsterSheet{};
 };
@@ -86,7 +101,6 @@ struct TitleDecoration {
     float x = 0.0f;
     float y = 0.0f;
     float scale = 1.0f;
-    float rotation = 0.0f;
     bool chain = false;
 };
 
@@ -140,29 +154,128 @@ void PlaySoundIfReady(Sound sound) {
     if (sound.frameCount > 0) PlaySound(sound);
 }
 
+Rectangle PixelAligned(Rectangle rectangle) {
+    rectangle.x = roundf(rectangle.x);
+    rectangle.y = roundf(rectangle.y);
+    rectangle.width = roundf(rectangle.width);
+    rectangle.height = roundf(rectangle.height);
+    return rectangle;
+}
+
 void DrawTextureFit(Texture2D texture, Rectangle destination, Color tint) {
     if (texture.id == 0 || texture.width <= 0 || texture.height <= 0) return;
     const Rectangle source{0.0f, 0.0f, static_cast<float>(texture.width), static_cast<float>(texture.height)};
-    DrawTexturePro(texture, source, destination, Vector2{0.0f, 0.0f}, 0.0f, tint);
+    DrawTexturePro(texture, source, PixelAligned(destination), Vector2{0.0f, 0.0f}, 0.0f, tint);
+}
+
+void DrawTiledTexture(Texture2D texture, Rectangle area, float tileSize, Color tint = WHITE) {
+    if (texture.id == 0 || texture.width <= 0 || texture.height <= 0 || tileSize <= 0.0f) return;
+    area = PixelAligned(area);
+    const float right = area.x + area.width;
+    const float bottom = area.y + area.height;
+    for (float y = area.y; y < bottom; y += tileSize) {
+        const float drawHeight = std::min(tileSize, bottom - y);
+        for (float x = area.x; x < right; x += tileSize) {
+            const float drawWidth = std::min(tileSize, right - x);
+            const Rectangle source{
+                0.0f, 0.0f,
+                texture.width * drawWidth / tileSize,
+                texture.height * drawHeight / tileSize
+            };
+            const Rectangle destination{x, y, drawWidth, drawHeight};
+            DrawTexturePro(texture, source, destination, Vector2{0.0f, 0.0f}, 0.0f, tint);
+        }
+    }
+}
+
+float GetDungeonTileSize(int screenW, int screenH) {
+    const float scale = std::min(screenW / 1280.0f, screenH / 720.0f);
+    const float pixelScale = std::max(1.0f, floorf(scale + 0.5f));
+    return 64.0f * pixelScale;
+}
+
+void DrawDungeonBackdrop(const TextureSet& textures, int screenW, int screenH, Color shade) {
+    const float tileSize = GetDungeonTileSize(screenW, screenH);
+    const float floorTop = floorf(screenH * 0.72f / tileSize) * tileSize;
+    DrawRectangle(0, 0, screenW, screenH, Color{5, 5, 7, 255});
+    DrawTiledTexture(textures.wall, Rectangle{0.0f, 0.0f, (float)screenW, floorTop}, tileSize);
+    DrawTiledTexture(textures.floor, Rectangle{0.0f, floorTop, (float)screenW, screenH - floorTop}, tileSize);
+    DrawRectangle(0, 0, screenW, screenH, shade);
+}
+
+void DrawPixelFrame(Rectangle rectangle, int borderSize, Color fill, Color border) {
+    rectangle = PixelAligned(rectangle);
+    const int x = static_cast<int>(rectangle.x);
+    const int y = static_cast<int>(rectangle.y);
+    const int width = static_cast<int>(rectangle.width);
+    const int height = static_cast<int>(rectangle.height);
+    const int thickness = std::max(1, borderSize);
+    DrawRectangle(x, y, width, height, fill);
+    DrawRectangle(x, y, width, thickness, border);
+    DrawRectangle(x, y + height - thickness, width, thickness, border);
+    DrawRectangle(x, y, thickness, height, border);
+    DrawRectangle(x + width - thickness, y, thickness, height, border);
+}
+
+void DrawPixelBulb(float centerX, float centerY, int unit, float brightness) {
+    brightness = std::clamp(brightness, 0.0f, 1.0f);
+    const int cx = static_cast<int>(roundf(centerX));
+    const int cy = static_cast<int>(roundf(centerY));
+    const Color bulb{
+        static_cast<unsigned char>(78 + 177 * brightness),
+        static_cast<unsigned char>(70 + 145 * brightness),
+        static_cast<unsigned char>(67 + 45 * brightness),
+        255
+    };
+    const Color base = brightness > 0.25f ? Color{122, 91, 56, 255} : Color{53, 48, 47, 255};
+
+    if (brightness > 0.05f) {
+        DrawRectangle(cx - unit * 4, cy - unit * 4, unit * 8, unit * 8,
+            Color{220, 164, 71, static_cast<unsigned char>(brightness * 55.0f)});
+    }
+
+    DrawRectangle(cx - unit * 2, cy - unit * 3, unit * 4, unit, bulb);
+    DrawRectangle(cx - unit * 3, cy - unit * 2, unit * 6, unit * 3, bulb);
+    DrawRectangle(cx - unit * 2, cy + unit, unit * 4, unit, bulb);
+    DrawRectangle(cx - unit, cy + unit * 2, unit * 2, unit, base);
+    DrawRectangle(cx - unit * 2, cy + unit * 3, unit * 4, unit, base);
+}
+
+void DrawPixelBorder(Rectangle rectangle, int borderSize, Color border) {
+    rectangle = PixelAligned(rectangle);
+    const int x = static_cast<int>(rectangle.x);
+    const int y = static_cast<int>(rectangle.y);
+    const int width = static_cast<int>(rectangle.width);
+    const int height = static_cast<int>(rectangle.height);
+    const int thickness = std::max(1, borderSize);
+    DrawRectangle(x, y, width, thickness, border);
+    DrawRectangle(x, y + height - thickness, width, thickness, border);
+    DrawRectangle(x, y, thickness, height, border);
+    DrawRectangle(x + width - thickness, y, thickness, height, border);
 }
 
 void DrawFontText(Font font, const char* text, Vector2 position, float size, Color tint, float spacing = 1.0f) {
-    DrawTextEx(font, text, position, size, spacing, tint);
+    DrawTextEx(font, text, Vector2{roundf(position.x), roundf(position.y)},
+        roundf(size), roundf(spacing), tint);
 }
 
 void DrawCenteredText(Font font, const char* text, float centerX, float y, float size, Color tint, float spacing = 1.0f) {
+    size = roundf(size);
+    spacing = roundf(spacing);
+    centerX = roundf(centerX);
+    y = roundf(y);
     const Vector2 dimensions = MeasureTextEx(font, text, size, spacing);
-    DrawFontText(font, text, Vector2{centerX - dimensions.x * 0.5f, y}, size, tint, spacing);
+    DrawFontText(font, text, Vector2{roundf(centerX - dimensions.x * 0.5f), y}, size, tint, spacing);
 }
 
-std::vector<Note> BuildChart(float levelDuration, float sectionBreak) {
+std::vector<Note> BuildChart(float levelDuration, float sectionBreak, int level) {
     std::vector<Note> chart;
     int previousLane = -1;
     int beat = 0;
 
     for (float hitAt = 1.6f; hitAt < levelDuration - 0.8f; ++beat) {
         const float progress = hitAt / levelDuration;
-        const float flightTime = 2.10f - 0.55f * progress;
+        const float flightTime = GetNoteFlightTime(level, progress);
         int lane = GetRandomValue(0, LANE_COUNT - 1);
         if (lane == previousLane) lane = (lane + 1 + GetRandomValue(0, 2)) % LANE_COUNT;
 
@@ -174,7 +287,7 @@ std::vector<Note> BuildChart(float levelDuration, float sectionBreak) {
             chart.push_back(Note{secondLane, hitAt, hitAt - flightTime, false});
         }
 
-        const float interval = 0.95f - 0.28f * progress;
+        const float interval = GetNoteInterval(level, progress);
         hitAt += interval + GetRandomValue(-5, 5) * 0.008f;
     }
     return chart;
@@ -227,34 +340,30 @@ void DrawThreatBlood(Texture2D blood, const std::vector<BloodDrop>& drops, int s
         const float size = screenW * 0.055f * drop.scale;
         const Rectangle destination{drop.x * screenW - size * 0.5f,
             drop.y * screenH - size * 0.5f, size, size};
-        DrawTexturePro(blood, source, destination, Vector2{size * 0.5f, size * 0.5f},
-            drop.x * 360.0f, Color{205, 45, 50, 230});
+        DrawTexturePro(blood, source, PixelAligned(destination), Vector2{0.0f, 0.0f},
+            0.0f, Color{205, 45, 50, 230});
     }
 }
 
-void DrawMonsterThreat(Texture2D door, Texture2D monsterSheet, Texture2D fallbackMonster,
-    Texture2D chains, int screenW, int screenH, float laneRight, float approach, float animationTime, bool walking) {
+void DrawMonsterThreat(const TextureSet& textures, int screenW, int screenH,
+    float laneRight, float approach, float animationTime, bool walking) {
     const float panelX = std::min(laneRight + screenW * 0.006f, screenW * 0.99f);
     const float panelWidth = std::max(1.0f, screenW * 0.995f - panelX);
     const Rectangle doorPanel{panelX, screenH * 0.56f, panelWidth, screenH * 0.44f};
-    if (door.id > 0) {
-        const float cropWidth = std::min(static_cast<float>(door.width),
-            door.height * doorPanel.width / doorPanel.height);
-        const Rectangle source{(door.width - cropWidth) * 0.5f, 0.0f, cropWidth, static_cast<float>(door.height)};
-        DrawTexturePro(door, source, doorPanel, Vector2{0.0f, 0.0f}, 0.0f, Color{125, 125, 125, 230});
-    } else {
-        DrawRectangleRec(doorPanel, Color{8, 5, 8, 255});
-        DrawRectangleLinesEx(doorPanel, 2.0f, Color{65, 20, 24, 255});
-    }
+    const int frameSize = std::max(4, screenW / 240);
+    DrawTiledTexture(textures.wall, doorPanel, GetDungeonTileSize(screenW, screenH), Color{135, 125, 125, 255});
+    DrawPixelBorder(doorPanel, frameSize, Color{74, 57, 48, 255});
 
     const Rectangle window{doorPanel.x + doorPanel.width * 0.14f, doorPanel.y + doorPanel.height * 0.08f,
         doorPanel.width * 0.72f, doorPanel.height * 0.76f};
-    DrawRectangleRec(window, Color{4, 4, 7, 215});
+    DrawTiledTexture(textures.wall, window, GetDungeonTileSize(screenW, screenH), Color{105, 95, 98, 255});
+    DrawRectangleRec(PixelAligned(window), Color{4, 4, 7, 150});
+    DrawPixelBorder(window, std::max(3, frameSize / 2), Color{39, 31, 33, 255});
     approach = std::clamp(approach, 0.0f, 1.0f);
 
-    if (monsterSheet.id > 0) {
-        const int frameWidth = monsterSheet.width / MONSTER_SPRITE_COLUMNS;
-        const int frameHeight = monsterSheet.height / MONSTER_SPRITE_ROWS;
+    if (textures.monsterSheet.id > 0) {
+        const int frameWidth = textures.monsterSheet.width / MONSTER_SPRITE_COLUMNS;
+        const int frameHeight = textures.monsterSheet.height / MONSTER_SPRITE_ROWS;
         if (frameWidth > 0 && frameHeight > 0) {
             const int frame = walking
                 ? static_cast<int>(animationTime * MONSTER_ANIMATION_FPS) % MONSTER_SPRITE_COLUMNS : 0;
@@ -267,38 +376,46 @@ void DrawMonsterThreat(Texture2D door, Texture2D monsterSheet, Texture2D fallbac
                 const float headH = window.height * 0.28f;
                 const Rectangle headDestination{window.x + (window.width - headW) * 0.5f,
                     window.y + window.height * 0.08f, headW, headH};
-                DrawTexturePro(monsterSheet, headSource, headDestination, Vector2{0.0f, 0.0f}, 0.0f,
+                DrawTexturePro(textures.monsterSheet, headSource,
+                    PixelAligned(headDestination), Vector2{0.0f, 0.0f}, 0.0f,
                     Color{88, 70, 78, static_cast<unsigned char>(headAlpha * 255.0f)});
             }
 
             const float bodyAlpha = std::clamp(approach / 0.14f, 0.0f, 1.0f);
             if (bodyAlpha > 0.0f) {
-                const Rectangle bodySource{frameX, 0.0f, static_cast<float>(frameWidth), static_cast<float>(frameHeight)};
+                const Rectangle bodySource{frameX, 0.0f,
+                    static_cast<float>(frameWidth), static_cast<float>(frameHeight)};
                 const float startX = window.x + window.width * 0.5f;
                 const float startY = window.y + window.height * 0.68f;
-                const float centerX = startX;
                 const float centerY = startY + (screenH * 0.90f - startY) * approach;
-                const float size = std::min(doorPanel.width * 0.88f, screenH * (0.045f + approach * 0.28f));
-                const Rectangle destination{centerX - size * 0.5f, centerY - size * 0.5f, size, size};
-                DrawTexturePro(monsterSheet, bodySource, destination, Vector2{0.0f, 0.0f}, 0.0f,
+                const float size = std::min(doorPanel.width * 0.88f,
+                    screenH * (0.045f + approach * 0.28f));
+                const Rectangle destination{startX - size * 0.5f, centerY - size * 0.5f,
+                    size, size};
+                DrawTexturePro(textures.monsterSheet, bodySource,
+                    PixelAligned(destination), Vector2{0.0f, 0.0f}, 0.0f,
                     Color{220, 205, 210, static_cast<unsigned char>(bodyAlpha * 255.0f)});
             }
         }
-    } else if (fallbackMonster.id > 0) {
-        const float size = std::min(doorPanel.width * 0.88f, screenH * (0.045f + approach * 0.28f));
+    } else if (textures.monster.id > 0) {
+        const float size = std::min(doorPanel.width * 0.88f,
+            screenH * (0.045f + approach * 0.28f));
         const float centerX = doorPanel.x + doorPanel.width * 0.5f;
         const float centerY = doorPanel.y + doorPanel.height * 0.65f
             + (screenH * 0.90f - doorPanel.y - doorPanel.height * 0.65f) * approach;
-        DrawTextureFit(fallbackMonster, Rectangle{centerX - size * 0.5f, centerY - size * 0.5f, size, size}, WHITE);
+        DrawTextureFit(textures.monster,
+            Rectangle{centerX - size * 0.5f, centerY - size * 0.5f, size, size}, WHITE);
     }
 
-    if (chains.id > 0) {
-        const Rectangle source{0.0f, 0.0f, static_cast<float>(chains.width), static_cast<float>(chains.height)};
+    if (textures.chains.id > 0) {
+        const Rectangle source{0.0f, 0.0f, static_cast<float>(textures.chains.width),
+            static_cast<float>(textures.chains.height)};
         const unsigned char alpha = static_cast<unsigned char>((1.0f - approach) * 230.0f);
         for (int side = 0; side < 2; ++side) {
             const float x = doorPanel.x + doorPanel.width * (side == 0 ? 0.12f : 0.72f);
-            DrawTexturePro(chains, source,
-                Rectangle{x, doorPanel.y + doorPanel.height * 0.02f, doorPanel.width * 0.16f, doorPanel.height * 0.9f},
+            DrawTexturePro(textures.chains, source,
+                PixelAligned(Rectangle{x, doorPanel.y + doorPanel.height * 0.02f,
+                    doorPanel.width * 0.16f, doorPanel.height * 0.9f}),
                 Vector2{0.0f, 0.0f}, 0.0f, Color{205, 195, 195, alpha});
         }
     }
@@ -308,22 +425,30 @@ void DrawMonsterThreat(Texture2D door, Texture2D monsterSheet, Texture2D fallbac
 
 RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
     TextureSet textures;
-    textures.title = LoadTextureIfPresent("rythm/assests/title_bg.png", TEXTURE_FILTER_BILINEAR);
-    if (textures.title.id == 0) {
-        textures.title = LoadTextureIfPresent("assets/rythm/title_bg.png", TEXTURE_FILTER_BILINEAR);
-    }
-    textures.gameplay = LoadTextureIfPresent("rythm/assests/screenwindow.jpeg", TEXTURE_FILTER_BILINEAR);
+    textures.wall = LoadTextureIfPresent("maze/assets/wall.png");
     textures.floor = LoadTextureIfPresent("maze/assets/floor.png");
     textures.bones = LoadTextureIfPresent("maze/assets/bones.png");
     textures.chains = LoadTextureIfPresent("maze/assets/chains.png");
     textures.blood = LoadTextureIfPresent("maze/assets/blood_stain.png");
     textures.player = LoadTextureIfPresent("assets/player.png");
-    textures.door = LoadTextureIfPresent("rythm/assests/creepydoorwithmonster.png", TEXTURE_FILTER_BILINEAR);
-    textures.monster = LoadTextureIfPresent("monster/assets/jumpscare_1.png", TEXTURE_FILTER_BILINEAR);
-    textures.monsterSheet = LoadTextureIfPresent("rythm/assests/monster_sheet.png");
-    if (textures.monsterSheet.id == 0) {
-        textures.monsterSheet = LoadTextureIfPresent("monster/assets/monster_sheet.png");
-    }
+    textures.piano = LoadTextureIfPresent("rythm/assests/piano.png");
+    const char* monsterSheetPaths[] = {
+        "monster/assets/monster_sheet.png",
+        "monster/assets/monster_stage_2.png",
+        "monster/assets/monster_stage_3.png",
+        "monster/assets/monster_stage_4.png",
+        "monster/assets/monster_stage_5.png"
+    };
+    const char* jumpscarePaths[] = {
+        "monster/assets/jumpscare_1.png",
+        "monster/assets/jumpscare_stage_2.png",
+        "monster/assets/jumpscare_stage_3.png",
+        "monster/assets/jumpscare_stage_4.png",
+        "monster/assets/jumpscare_stage_5.png"
+    };
+    const int monsterStage = std::clamp((level - 1) / 2, 0, 4);
+    textures.monsterSheet = LoadTextureIfPresent(monsterSheetPaths[monsterStage]);
+    textures.monster = LoadTextureIfPresent(jumpscarePaths[monsterStage]);
 
     SoundSet audio;
     audio.music = LoadMusicIfPresent("rythm/assests/horror_bg.mp3");
@@ -334,20 +459,11 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
     audio.chains = LoadSoundIfPresent("rythm/assests/tanweraman-chain-rattling-prison-370007.mp3");
     audio.death = LoadSoundIfPresent("rythm/assests/death_scare.mp3");
 
-    Font horrorFont = GetFontDefault();
-    bool customFontLoaded = false;
-    const std::string fontPath = ResolveAssetPath("assets/rythm/horror_font.ttf");
-    if (!fontPath.empty()) {
-        horrorFont = LoadFontEx(fontPath.c_str(), 96, nullptr, 0);
-        customFontLoaded = horrorFont.texture.id > 0;
-        if (!customFontLoaded) horrorFont = GetFontDefault();
-        else SetTextureFilter(horrorFont.texture, TEXTURE_FILTER_BILINEAR);
-    }
-    CleanFont debugPixelFont = LoadPixelBitmapFont();
+    CleanFont pixelFont = LoadPixelBitmapFont();
 
     const std::array<Color, LANE_COUNT> laneColors = {
-        Color{160, 32, 45, 255}, Color{104, 51, 135, 255},
-        Color{32, 112, 91, 255}, Color{179, 105, 38, 255}
+        Color{118, 43, 48, 255}, Color{79, 58, 76, 255},
+        Color{54, 72, 64, 255}, Color{125, 92, 56, 255}
     };
     const std::array<std::array<int, 2>, LANE_COUNT> keyCodes = {{
         {{KEY_D, KEY_ONE}}, {{KEY_F, KEY_TWO}}, {{KEY_J, KEY_THREE}}, {{KEY_K, KEY_FOUR}}
@@ -359,13 +475,12 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
             GetRandomValue(4, 96) / 100.0f,
             GetRandomValue(5, 94) / 100.0f,
             GetRandomValue(45, 110) / 100.0f,
-            static_cast<float>(GetRandomValue(-35, 35)),
             i % 3 == 0
         });
     }
 
-    const float levelDuration = GetRhythmDurationForLevel(level);
-    const float sectionBreak = levelDuration * 0.5f;
+    float levelDuration = GetRhythmDurationForLevel(level);
+    float sectionBreak = levelDuration * 0.5f;
     RhythmDebugState dbg{};
     ScreenState state = ScreenState::TITLE;
     std::vector<Note> chart;
@@ -396,7 +511,7 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
     bool aborted = false;
 
     auto startGame = [&]() {
-        chart = BuildChart(levelDuration, sectionBreak);
+        chart = BuildChart(levelDuration, sectionBreak, level);
         bloodDrops.clear();
         scareBloodDrops.clear();
         threatBloodTargetType = 0;
@@ -474,9 +589,27 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
         const float leftPanelW = screenW * 0.18f;
         const float boardX = screenW * 0.20f;
         const float boardW = screenW * 0.57f;
-        const float boardY = screenH * 0.06f;
-        const float boardH = screenH * 0.88f;
+        const float boardY = screenH * 0.05f;
+        const float boardH = screenH * 0.82f;
         const float laneW = boardW / LANE_COUNT;
+        Rectangle pianoRect{};
+        Rectangle pianoSource{};
+        if (textures.piano.id > 0 && textures.piano.width > 0 && textures.piano.height > 0) {
+            pianoSource = Rectangle{
+                textures.piano.width * 0.28f, textures.piano.height * 0.14f,
+                textures.piano.width * 0.44f, textures.piano.height * 0.78f
+            };
+            const float pianoMaxHeight = screenH * 0.13f;
+            const float pianoMaxWidth = boardW * 0.72f;
+            const float pianoScale = std::min(pianoMaxHeight / pianoSource.height,
+                pianoMaxWidth / pianoSource.width);
+            pianoRect = PixelAligned(Rectangle{
+                screenW * 0.5f - pianoSource.width * pianoScale * 0.5f,
+                boardY + boardH,
+                pianoSource.width * pianoScale,
+                pianoSource.height * pianoScale
+            });
+        }
 
         // Keycap receptors sit near the bottom of the highway, and `hitY` runs
         // right through the vertical center of the letters so notes land ON the keys.
@@ -543,7 +676,7 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                 for (int i = 0; i < static_cast<int>(chart.size()); ++i) {
                     const Note& note = chart[i];
                     if (note.resolved) continue;
-                    const float flightTime = 2.10f - 0.55f * (note.hitAt / levelDuration);
+                    const float flightTime = GetNoteFlightTime(level, note.hitAt / levelDuration);
                     const float noteY = hitY - (note.hitAt - levelTimer) * hitDistance / flightTime;
                     const float distancePixels = std::fabs(noteY - hitY);
                     if (distancePixels > hitRadiusPixels) continue;
@@ -593,7 +726,7 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
             }
 
             for (Note& note : chart) {
-                const float flightTime = 2.10f - 0.55f * (note.hitAt / levelDuration);
+                const float flightTime = GetNoteFlightTime(level, note.hitAt / levelDuration);
                 const float lateWindow = hitRadiusPixels * flightTime / hitDistance;
                 if (!note.resolved && levelTimer > note.hitAt + lateWindow) {
                     note.resolved = true;
@@ -649,56 +782,67 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
         ClearBackground(Color{5, 5, 7, 255});
 
         if (state == ScreenState::TITLE) {
-            DrawTextureFit(textures.title, Rectangle{0.0f, 0.0f, static_cast<float>(screenW), static_cast<float>(screenH)}, WHITE);
-            DrawRectangle(0, 0, screenW, screenH, Color{5, 2, 4, 75});
+            DrawDungeonBackdrop(textures, screenW, screenH, Color{5, 2, 4, 105});
 
             for (const TitleDecoration& decoration : titleDecorations) {
                 const float x = decoration.x * screenW;
                 const float y = decoration.y * screenH;
                 if (decoration.chain && textures.chains.id > 0) {
                     const Rectangle source{0.0f, 0.0f, static_cast<float>(textures.chains.width), static_cast<float>(textures.chains.height)};
-                    const Rectangle destination{x, y, screenW * 0.035f, screenH * 0.13f * decoration.scale};
-                    DrawTexturePro(textures.chains, source, destination, Vector2{destination.width * 0.5f, 0.0f},
-                        decoration.rotation * 0.25f, Color{190, 185, 185, 180});
+                    const Rectangle destination = PixelAligned(Rectangle{
+                        x, y, screenW * 0.035f, screenH * 0.13f * decoration.scale
+                    });
+                    DrawTexturePro(textures.chains, source, destination, Vector2{0.0f, 0.0f},
+                        0.0f, Color{190, 185, 185, 180});
                 } else if (textures.bones.id > 0) {
                     const float size = screenH * 0.065f * decoration.scale;
                     const Rectangle source{0.0f, 0.0f, static_cast<float>(textures.bones.width), static_cast<float>(textures.bones.height)};
-                    const Rectangle destination{x, y, size, size * 0.68f};
-                    DrawTexturePro(textures.bones, source, destination, Vector2{size * 0.5f, size * 0.34f},
-                        decoration.rotation, Color{210, 205, 190, 175});
+                    const Rectangle destination = PixelAligned(Rectangle{x, y, size, size * 0.68f});
+                    DrawTexturePro(textures.bones, source, destination, Vector2{0.0f, 0.0f},
+                        0.0f, Color{210, 205, 190, 175});
                 }
             }
 
-            DrawRectangle(0, static_cast<int>(screenH * 0.19f), screenW, static_cast<int>(screenH * 0.32f), Color{8, 3, 5, 190});
-            DrawRectangleLinesEx(Rectangle{screenW * 0.06f, screenH * 0.19f, screenW * 0.88f, screenH * 0.32f},
-                2.0f, Color{145, 22, 27, 225});
-            DrawCenteredText(horrorFont, "DANCE INTO THE HELL", screenW * 0.5f, screenH * 0.255f,
+            const Rectangle titlePanel = PixelAligned(Rectangle{
+                screenW * 0.06f, screenH * 0.19f, screenW * 0.88f, screenH * 0.32f
+            });
+            DrawPixelFrame(titlePanel, std::max(3, screenW / 320),
+                Color{8, 3, 5, 205}, Color{105, 37, 39, 240});
+            DrawCenteredText(pixelFont.font, "DANCE INTO THE HELL", screenW * 0.5f, screenH * 0.255f,
                 screenW * 0.052f, Color{242, 226, 218, 255}, 2.5f);
-            DrawCenteredText(horrorFont, TextFormat("LEVEL %d RITUAL. %.0f SECONDS. ONE CHANCE.", level, levelDuration), screenW * 0.5f,
+            DrawCenteredText(pixelFont.font, TextFormat("LEVEL %d RITUAL. %.0f SECONDS. ONE CHANCE.", level, levelDuration), screenW * 0.5f,
                 screenH * 0.405f, screenW * 0.018f, Color{213, 160, 157, 255}, 1.2f);
 
-            const Rectangle startButton{
+            const Rectangle startButton = PixelAligned(Rectangle{
                 screenW * 0.32f, screenH * 0.72f, screenW * 0.36f, screenH * 0.105f
-            };
+            });
             const bool hovered = CheckCollisionPointRec(mousePos, startButton);
-            DrawRectangleRec(startButton, hovered ? Color{142, 17, 25, 245} : Color{53, 7, 11, 235});
-            DrawRectangleLinesEx(startButton, 3.0f, hovered ? Color{255, 104, 104, 255} : Color{174, 33, 39, 255});
-            DrawCenteredText(horrorFont, "BEGIN THE RITUAL", screenW * 0.5f,
+            DrawPixelFrame(startButton, std::max(3, screenW / 320),
+                hovered ? Color{72, 18, 22, 245} : Color{18, 9, 12, 235},
+                hovered ? Color{180, 62, 62, 255} : Color{105, 37, 39, 255});
+            DrawCenteredText(pixelFont.font, "BEGIN THE RITUAL", screenW * 0.5f,
                 startButton.y + startButton.height * 0.30f, screenW * 0.026f, WHITE, 1.8f);
-            DrawCenteredText(horrorFont, "PRESS ANY KEY TO BEGIN", screenW * 0.5f,
+            DrawCenteredText(pixelFont.font, "PRESS ANY KEY TO BEGIN", screenW * 0.5f,
                 screenH * 0.665f, screenW * 0.019f, Color{220, 92, 92, 255}, 1.5f);
-            DrawCenteredText(GetFontDefault(), "D/1  F/2  J/3  K/4: STRIKE THE SKULLS - HIT 50% TO SURVIVE  [Ctrl+Q: DEBUG]",
+            DrawCenteredText(pixelFont.font, "D/1  F/2  J/3  K/4: STRIKE THE SKULLS - HIT 50% TO SURVIVE  [Ctrl+Q: DEBUG]",
                 screenW * 0.5f, screenH * 0.865f, screenH * 0.022f, Color{200, 190, 190, 255});
 
             if (dbg.enabled) {
                 RhythmDebugStats titleStats{};
                 titleStats.level = level;
+                titleStats.difficultyLevel = GetRhythmDifficultyLevel(level);
                 titleStats.duration = levelDuration;
                 titleStats.hitRadiusPx = hitRadiusPixels;
                 titleStats.twoPtRadiusPx = greatRadiusPx;
                 titleStats.perfectRadiusPx = perfectRadiusPx;
                 titleStats.amazingRadiusPx = amazingRadiusPx;
-                RhythmDebugActions titleAct = DrawRhythmDebugPanel(dbg, titleStats, debugPixelFont.font, screenW, screenH, mousePos);
+                RhythmDebugActions titleAct = DrawRhythmDebugPanel(
+                    dbg, titleStats, pixelFont.font, screenW, screenH, mousePos, true);
+                if (titleAct.selectedLevel > 0) {
+                    level = titleAct.selectedLevel;
+                    levelDuration = GetRhythmDurationForLevel(level);
+                    sectionBreak = levelDuration * 0.5f;
+                }
                 if (titleAct.instantWin) {
                     closeAfterWin = true;
                 } else if (titleAct.instantFail) {
@@ -706,79 +850,81 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                 }
             }
         } else if (state == ScreenState::PLAYING) {
-            // Subtle dimmed backdrop behind the crisp tutorial-style highway
-            if (textures.gameplay.id > 0) {
-                const Rectangle source{3.0f, 30.0f, static_cast<float>(textures.gameplay.width - 6),
-                    static_cast<float>(textures.gameplay.height - 34)};
-                DrawTexturePro(textures.gameplay, source,
-                    Rectangle{0.0f, 0.0f, static_cast<float>(screenW), static_cast<float>(screenH)},
-                    Vector2{0.0f, 0.0f}, 0.0f, Color{95, 85, 90, 255});
-                DrawRectangle(0, 0, screenW, screenH, Color{4, 3, 6, 175});
-            } else {
-                DrawRectangle(0, 0, screenW, screenH, Color{4, 4, 6, 255});
-            }
+            DrawDungeonBackdrop(textures, screenW, screenH, Color{4, 3, 6, 155});
             DrawRectangle(0, 0, static_cast<int>(leftPanelW), screenH, Color{9, 8, 12, 245});
-            DrawRectangleLines(static_cast<int>(leftPanelW - 2), 0, 2, screenH, Color{125, 36, 40, 235});
+            DrawRectangle(static_cast<int>(leftPanelW), 0, 4, screenH, Color{125, 36, 40, 235});
+            DrawPixelBulb(boardX + boardW * 0.5f, boardY * 0.45f,
+                std::max(2, screenH / 300), 1.0f - monsterApproach * 0.88f);
 
             const float panelTextX = screenW * 0.022f;
             const float hudSize = screenH * 0.025f;
-            DrawFontText(debugPixelFont.font, TextFormat("LEVEL %d", level), Vector2{panelTextX, screenH * 0.07f}, hudSize * 1.15f, Color{236, 212, 188, 255});
+            DrawFontText(pixelFont.font, TextFormat("LEVEL %d", level), Vector2{panelTextX, screenH * 0.07f}, hudSize * 1.15f, Color{236, 212, 188, 255});
             const bool secondSection = levelTimer >= sectionBreak;
-            DrawFontText(debugPixelFont.font, secondSection ? "RITUAL II" : "RITUAL I",
+            DrawFontText(pixelFont.font, secondSection ? "RITUAL II" : "RITUAL I",
                 Vector2{panelTextX, screenH * 0.13f}, hudSize * 1.0f, Color{215, 72, 76, 255});
-            DrawFontText(debugPixelFont.font, secondSection ? "CHOIR AWAKENS" : "FIRST VERSE",
+            DrawFontText(pixelFont.font, secondSection ? "CHOIR AWAKENS" : "FIRST VERSE",
                 Vector2{panelTextX, screenH * 0.185f}, hudSize * 0.62f, Color{178, 162, 160, 255});
 
             const float timeLeft = std::max(0.0f, levelDuration - levelTimer);
-            DrawFontText(debugPixelFont.font, TextFormat("%02d:%02d", static_cast<int>(timeLeft) / 60,
+            DrawFontText(pixelFont.font, TextFormat("%02d:%02d", static_cast<int>(timeLeft) / 60,
                 static_cast<int>(timeLeft) % 60), Vector2{panelTextX, screenH * 0.29f}, hudSize * 1.45f, WHITE);
-            DrawFontText(debugPixelFont.font, TextFormat("HITS  %d / %d", hits, totalNotes),
+            DrawFontText(pixelFont.font, TextFormat("HITS  %d / %d", hits, totalNotes),
                 Vector2{panelTextX, screenH * 0.39f}, hudSize * 0.72f, Color{130, 230, 165, 255});
-            DrawFontText(debugPixelFont.font, TextFormat("MISSES  %d", misses),
+            DrawFontText(pixelFont.font, TextFormat("MISSES  %d", misses),
                 Vector2{panelTextX, screenH * 0.445f}, hudSize * 0.72f, Color{235, 108, 108, 255});
-            DrawFontText(debugPixelFont.font, TextFormat("GOAL  %d / %d", requiredHits, totalNotes),
+            DrawFontText(pixelFont.font, TextFormat("GOAL  %d / %d", requiredHits, totalNotes),
                 Vector2{panelTextX, screenH * 0.50f}, hudSize * 0.68f, Color{212, 196, 168, 255});
-            DrawFontText(debugPixelFont.font, TextFormat("SCORE  %d", score),
+            DrawFontText(pixelFont.font, TextFormat("SCORE  %d", score),
                 Vector2{panelTextX, screenH * 0.59f}, hudSize * 0.76f, Color{238, 206, 138, 255});
-            DrawFontText(debugPixelFont.font, TextFormat("COMBO  %d", combo),
+            DrawFontText(pixelFont.font, TextFormat("COMBO  %d", combo),
                 Vector2{panelTextX, screenH * 0.65f}, hudSize * 0.70f, Color{205, 188, 188, 255});
-            DrawFontText(debugPixelFont.font, "D/1 F/2 J/3 K/4",
+            DrawFontText(pixelFont.font, "D/1 F/2 J/3 K/4",
                 Vector2{panelTextX, screenH * 0.77f}, hudSize * 0.60f, Color{220, 208, 196, 255});
-            DrawFontText(debugPixelFont.font, "HIT ON THE KEYS",
+            DrawFontText(pixelFont.font, "HIT ON THE KEYS",
                 Vector2{panelTextX, screenH * 0.825f}, hudSize * 0.54f, Color{232, 188, 120, 255});
-            DrawFontText(debugPixelFont.font, "50% TO UNLOCK",
+            DrawFontText(pixelFont.font, "50% TO UNLOCK",
                 Vector2{panelTextX, screenH * 0.875f}, hudSize * 0.58f, Color{210, 88, 88, 255});
 
-            // Crisp dark highway frame matching the tutorial card
-            DrawRectangle(static_cast<int>(boardX - 3), static_cast<int>(boardY - 3),
-                static_cast<int>(boardW + 6), static_cast<int>(boardH + 6), Color{165, 135, 110, 215});
+            // Pixel-framed highway in the maze's aged stone-and-iron palette
+            DrawRectangle(static_cast<int>(boardX - 4), static_cast<int>(boardY - 4),
+                static_cast<int>(boardW + 8), static_cast<int>(boardH + 8), Color{74, 57, 48, 245});
             DrawRectangle(static_cast<int>(boardX), static_cast<int>(boardY),
                 static_cast<int>(boardW), static_cast<int>(boardH), Color{8, 8, 12, 248});
+
+            DrawTiledTexture(textures.floor, Rectangle{boardX, boardY, boardW, boardH},
+                GetDungeonTileSize(screenW, screenH), Color{155, 150, 150, 255});
 
             const std::array<const char*, LANE_COUNT> receptorLabels = {"D / 1", "F / 2", "J / 3", "K / 4"};
             for (int lane = 0; lane < LANE_COUNT; ++lane) {
                 const float x = boardX + lane * laneW;
-                const Rectangle laneRect{x, boardY, laneW, boardH};
+                const Rectangle laneRect = PixelAligned(Rectangle{x, boardY, laneW, boardH});
                 Color shade = laneColors[lane];
                 const float flash = std::clamp(laneFlashTimers[lane] / 0.22f, 0.0f, 1.0f);
-                shade.a = static_cast<unsigned char>(55.0f + flash * 125.0f);
+                shade.a = static_cast<unsigned char>(textures.floor.id > 0
+                    ? 24.0f + flash * 86.0f : 55.0f + flash * 125.0f);
                 DrawRectangleRec(laneRect, shade);
-                DrawLineEx({x, boardY}, {x, boardY + boardH}, 1.5f, Color{55, 52, 62, 210});
+                DrawRectangle(static_cast<int>(roundf(x)), static_cast<int>(roundf(boardY)),
+                    2, static_cast<int>(roundf(boardH)), Color{55, 48, 47, 210});
             }
-            DrawLineEx({boardX + boardW, boardY}, {boardX + boardW, boardY + boardH}, 1.5f, Color{55, 52, 62, 210});
+            DrawRectangle(static_cast<int>(roundf(boardX + boardW)), static_cast<int>(roundf(boardY)),
+                2, static_cast<int>(roundf(boardH)), Color{55, 48, 47, 210});
 
             // Subtle target band + bright hit line centered straight through the keycap row
-            DrawRectangleRec(Rectangle{boardX, hitY - keyH * 0.5f, boardW, keyH}, Color{245, 225, 175, 26});
-            DrawLineEx({boardX, hitY}, {boardX + boardW, hitY}, 3.0f, Color{245, 225, 175, 240});
+            DrawRectangleRec(PixelAligned(Rectangle{boardX, hitY - keyH * 0.5f, boardW, keyH}),
+                Color{235, 215, 185, 26});
+            DrawRectangle(static_cast<int>(roundf(boardX)), static_cast<int>(roundf(hitY)),
+                static_cast<int>(roundf(boardW)), 3, Color{235, 215, 185, 240});
 
             // Draw pixel-boxed receptor keys directly on `hitY` (notes land right on top of them!)
             for (int lane = 0; lane < LANE_COUNT; ++lane) {
                 const float x = boardX + lane * laneW;
-                const Rectangle keyRec{x + 8.0f, hitY - keyH * 0.5f, laneW - 16.0f, keyH};
+                const Rectangle keyRec = PixelAligned(Rectangle{
+                    x + 8.0f, hitY - keyH * 0.5f, laneW - 16.0f, keyH
+                });
                 bool noteInZone = false;
                 for (const Note& note : chart) {
                     if (note.resolved || note.lane != lane) continue;
-                    const float flightTime = 2.10f - 0.55f * (note.hitAt / levelDuration);
+                    const float flightTime = GetNoteFlightTime(level, note.hitAt / levelDuration);
                     const float ny = hitY - (note.hitAt - levelTimer) * hitDistance / flightTime;
                     if (std::fabs(ny - hitY) <= perfectRadiusPx) {
                         noteInZone = true;
@@ -793,17 +939,18 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                 Color keyBorder = lit ? Color{250, 224, 156, 255} : Color{118, 108, 120, 220};
                 Color keyFg = pressedLit ? Color{14, 10, 12, 255} : Color{236, 228, 216, 255};
 
-                DrawRectangleRec(keyRec, keyBg);
-                DrawRectangleLinesEx(keyRec, 2.5f, keyBorder);
-                DrawCenteredText(debugPixelFont.font, receptorLabels[lane],
-                    keyRec.x + keyRec.width * 0.5f, keyRec.y + keyRec.height * 0.5f - screenH * 0.015f,
-                    screenH * 0.026f, keyFg);
+                DrawPixelFrame(keyRec, 3, keyBg, keyBorder);
+                const float keyFontSize = roundf(screenH * 0.026f);
+                const Vector2 labelSize = MeasureTextEx(pixelFont.font, receptorLabels[lane], keyFontSize, 1.0f);
+                DrawCenteredText(pixelFont.font, receptorLabels[lane],
+                    keyRec.x + keyRec.width * 0.5f, keyRec.y + (keyRec.height - labelSize.y) * 0.5f,
+                    keyFontSize, keyFg);
             }
 
             const float progress = std::min(1.0f, levelTimer / levelDuration);
             for (const Note& note : chart) {
                 if (note.resolved || levelTimer < note.spawnAt) continue;
-                const float flightTime = 2.10f - 0.55f * (note.hitAt / levelDuration);
+                const float flightTime = GetNoteFlightTime(level, note.hitAt / levelDuration);
                 const float noteY = hitY - (note.hitAt - levelTimer) * hitDistance / flightTime;
                 const float centerX = boardX + note.lane * laneW + laneW * 0.5f;
                 const float size = laneW * (0.38f + 0.06f * progress);
@@ -811,8 +958,8 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                     const Rectangle source{0.0f, 0.0f, static_cast<float>(textures.bones.width), static_cast<float>(textures.bones.height)};
                     const Rectangle destination{centerX - size * 0.5f, noteY - size * 0.34f, size, size * 0.68f};
                     const float pulse = 1.0f + 0.07f * std::sin(GetTime() * 8.0);
-                    DrawTexturePro(textures.bones, source, Rectangle{destination.x, destination.y,
-                        destination.width * pulse, destination.height * pulse}, Vector2{destination.width * 0.5f, destination.height * 0.5f},
+                    DrawTexturePro(textures.bones, source, PixelAligned(Rectangle{destination.x, destination.y,
+                        destination.width * pulse, destination.height * pulse}), Vector2{destination.width * 0.5f, destination.height * 0.5f},
                         0.0f, WHITE);
                 } else {
                     DrawCircleV(Vector2{centerX, noteY}, size * 0.35f, Color{223, 204, 174, 255});
@@ -836,7 +983,7 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                     || judgement.find("AMAZING") != std::string::npos
                     ? Color{255, 223, 163, 255}
                     : (judgement.find("MISSED") != std::string::npos ? Color{238, 80, 80, 255} : WHITE);
-                DrawCenteredText(debugPixelFont.font, judgement.c_str(), boardX + boardW * 0.5f,
+                DrawCenteredText(pixelFont.font, judgement.c_str(), boardX + boardW * 0.5f,
                     boardY + boardH * 0.04f, screenH * 0.036f, judgementColor);
             }
             if (textures.blood.id > 0) {
@@ -845,12 +992,17 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                     const float x = boardX + drop.x * boardW;
                     const float y = boardY + drop.y * boardH;
                     const float size = laneW * 0.20f * drop.scale;
-                    DrawTexturePro(textures.blood, source, Rectangle{x - size * 0.5f, y - size * 0.34f, size, size * 0.68f},
-                        Vector2{size * 0.5f, size * 0.34f}, 0.0f, Color{225, 210, 210, 220});
+                    DrawTexturePro(textures.blood, source,
+                        PixelAligned(Rectangle{x - size * 0.5f, y - size * 0.34f, size, size * 0.68f}),
+                        Vector2{0.0f, 0.0f}, 0.0f, Color{225, 210, 210, 220});
                 }
             }
-            DrawMonsterThreat(textures.door, textures.monsterSheet, textures.monster, textures.chains,
-                screenW, screenH, boardX + boardW, monsterApproach, monsterAnimationTimer, monsterStepping);
+            if (textures.piano.id > 0) {
+                DrawTexturePro(textures.piano, pianoSource, pianoRect,
+                    Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+            }
+            DrawMonsterThreat(textures, screenW, screenH, boardX + boardW,
+                monsterApproach, monsterAnimationTimer, monsterStepping);
             DrawThreatBlood(textures.blood, scareBloodDrops, screenW, screenH);
             if (screenShake > 0.0f) {
                 DrawRectangle(0, 0, screenW, screenH, Color{160, 0, 0, static_cast<unsigned char>(screenShake * 180.0f)});
@@ -859,6 +1011,7 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
             // Debug radii overlay & Ctrl+D sidebar
             RhythmDebugStats dbgStats{};
             dbgStats.level = level;
+            dbgStats.difficultyLevel = GetRhythmDifficultyLevel(level);
             dbgStats.timeElapsed = levelTimer;
             dbgStats.duration = levelDuration;
             dbgStats.hits = hits;
@@ -873,9 +1026,10 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
             dbgStats.amazingRadiusPx = amazingRadiusPx;
 
             if (dbg.enabled && dbg.showRadii) {
-                DrawRhythmDebugRadii(boardX, boardW, hitY, dbgStats);
+                DrawRhythmDebugRadii(boardX, boardW, hitY, pixelFont.font, dbgStats);
             }
-            RhythmDebugActions dbgAct = DrawRhythmDebugPanel(dbg, dbgStats, debugPixelFont.font, screenW, screenH, mousePos);
+            RhythmDebugActions dbgAct = DrawRhythmDebugPanel(
+                dbg, dbgStats, pixelFont.font, screenW, screenH, mousePos, false);
             if (dbgAct.instantWin) {
                 if (audio.music.stream.buffer != nullptr) StopMusicStream(audio.music);
                 hits = totalNotes;
@@ -893,7 +1047,7 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                 }
             }
         } else if (state == ScreenState::SCARE) {
-            DrawRectangle(0, 0, screenW, screenH, Color{35, 0, 4, 255});
+            DrawDungeonBackdrop(textures, screenW, screenH, Color{28, 0, 4, 190});
             if (textures.monster.id > 0) {
                 const float scale = 1.0f + std::min(scareTimer, 1.0f) * 0.22f;
                 const float drawW = screenW * 0.86f * scale;
@@ -902,20 +1056,15 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                     (screenH - drawH) * 0.5f, drawW, drawH}, WHITE);
             }
             DrawRectangle(0, 0, screenW, screenH, Color{120, 0, 7, static_cast<unsigned char>(35 + 65 * std::fabs(std::sin(scareTimer * 24.0f)))});
-            DrawCenteredText(horrorFont, "THE RITUAL CLAIMS YOU", screenW * 0.5f,
+            DrawCenteredText(pixelFont.font, "THE RITUAL CLAIMS YOU", screenW * 0.5f,
                 screenH * 0.84f, screenW * 0.045f, Color{255, 226, 218, 255});
         } else if (state == ScreenState::WIN) {
-            DrawRectangle(0, 0, screenW, screenH, Color{8, 5, 7, 255});
-            if (textures.title.id > 0) {
-                DrawTextureFit(textures.title, Rectangle{0.0f, 0.0f, static_cast<float>(screenW), static_cast<float>(screenH)},
-                    Color{90, 90, 90, 255});
-                DrawRectangle(0, 0, screenW, screenH, Color{4, 3, 4, 185});
-            }
-            DrawCenteredText(horrorFont, "YOU SURVIVED THE RITUAL", screenW * 0.5f,
+            DrawDungeonBackdrop(textures, screenW, screenH, Color{8, 5, 7, 165});
+            DrawCenteredText(pixelFont.font, "YOU SURVIVED THE RITUAL", screenW * 0.5f,
                 screenH * 0.38f, screenW * 0.05f, Color{231, 211, 183, 255});
-            DrawCenteredText(GetFontDefault(), TextFormat("%d / %d bones struck   |   SCORE %d", hits, totalNotes, score),
+            DrawCenteredText(pixelFont.font, TextFormat("%d / %d bones struck   |   SCORE %d", hits, totalNotes, score),
                 screenW * 0.5f, screenH * 0.50f, screenH * 0.033f, WHITE);
-            DrawCenteredText(GetFontDefault(), "RETURNING...", screenW * 0.5f,
+            DrawCenteredText(pixelFont.font, "RETURNING...", screenW * 0.5f,
                 screenH * 0.61f, screenH * 0.024f, Color{206, 186, 186, 255});
         }
 
@@ -923,18 +1072,16 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
     }
 
     if (audio.music.stream.buffer != nullptr) StopMusicStream(audio.music);
-    if (textures.title.id > 0) UnloadTexture(textures.title);
-    if (textures.gameplay.id > 0) UnloadTexture(textures.gameplay);
+    if (textures.wall.id > 0) UnloadTexture(textures.wall);
     if (textures.floor.id > 0) UnloadTexture(textures.floor);
     if (textures.bones.id > 0) UnloadTexture(textures.bones);
     if (textures.chains.id > 0) UnloadTexture(textures.chains);
     if (textures.blood.id > 0) UnloadTexture(textures.blood);
     if (textures.player.id > 0) UnloadTexture(textures.player);
-    if (textures.door.id > 0) UnloadTexture(textures.door);
+    if (textures.piano.id > 0) UnloadTexture(textures.piano);
     if (textures.monster.id > 0) UnloadTexture(textures.monster);
     if (textures.monsterSheet.id > 0) UnloadTexture(textures.monsterSheet);
-    if (customFontLoaded) UnloadFont(horrorFont);
-    debugPixelFont.unload();
+    pixelFont.unload();
     if (audio.music.stream.buffer != nullptr) UnloadMusicStream(audio.music);
     if (audio.perfect.frameCount > 0) UnloadSound(audio.perfect);
     if (audio.chains.frameCount > 0) UnloadSound(audio.chains);

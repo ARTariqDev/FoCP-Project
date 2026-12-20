@@ -52,7 +52,7 @@ static Texture2D createLanternOverlay(int size) {
     }
 
     Texture2D tex = LoadTextureFromImage(img);
-    SetTextureFilter(tex, TEXTURE_FILTER_BILINEAR);
+    SetTextureFilter(tex, TEXTURE_FILTER_POINT);
     UnloadImage(img);
     return tex;
 }

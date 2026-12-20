@@ -1,4 +1,6 @@
 #include "../maze_section.hpp"
+#include "../levels.hpp"
+#include "../../rythm/rythm.hpp"
 #include "raylib.h"
 
 const int STANDALONE_WIDTH = 1280;
@@ -17,7 +19,18 @@ int main() {
     SetTargetFPS(STANDALONE_FPS);
 
     InitAudioDevice();
-    RunMazeSection(STANDALONE_START_LEVEL);
+    MazeCallbacks callbacks{};
+    callbacks.onChestChallenge = [](int mazeLevel, int chestIndex, bool* windowClosed) {
+        const int rhythmLevel = getRhythmLevelForChest(
+            getLevelConfig(mazeLevel).chestCount, chestIndex);
+        const RhythmOutcome outcome = RunRhythmSection(rhythmLevel, false);
+        if (outcome == RhythmOutcome::WINDOW_CLOSED) {
+            if (windowClosed) *windowClosed = true;
+            return false;
+        }
+        return outcome == RhythmOutcome::WIN;
+    };
+    RunMazeSection(STANDALONE_START_LEVEL, callbacks);
     CloseAudioDevice();
     CloseWindow();
     return 0;

@@ -59,3 +59,11 @@ inline LevelConfig getLevelConfig(int level) {
 
     return cfg;
 }
+
+inline int getRhythmLevelForChest(int chestCount, int chestIndex) {
+    if (chestCount <= 1) return 2;
+    if (chestIndex < 0) chestIndex = 0;
+    if (chestIndex >= chestCount) chestIndex = chestCount - 1;
+    if (chestIndex < 4) return chestIndex + 1;
+    return 3 + ((chestIndex - 4) % 2);
+}

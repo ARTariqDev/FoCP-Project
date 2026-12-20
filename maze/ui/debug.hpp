@@ -28,5 +28,6 @@ DebugLayout buildDebugLayout(int viewW, int viewH, float uiScale);
 void handleDebugSliderInput(MazeGameState& state, const DebugLayout& layout, Vector2 mousePos);
 void drawDebugWorldOverlays(const MazeGameState& state);
 void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallbacks& callbacks,
+                      const CleanFont& uiFont,
                       const DebugLayout& layout, float uiScale, Vector2 mousePos,
                       void (*onLoadLevel)(MazeGameState&, MazeAudio&, int));

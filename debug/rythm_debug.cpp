@@ -1,12 +1,13 @@
 #include "rythm_debug.hpp"
 #include "debug_ui.hpp"
 
-void DrawRhythmDebugRadii(float boardX, float boardW, float hitY, const RhythmDebugStats& stats) {
+void DrawRhythmDebugRadii(float boardX, float boardW, float hitY, Font font,
+                          const RhythmDebugStats& stats) {
     auto drawBand = [&](float radiusPx, Color col, const char* label) {
         if (radiusPx <= 0.5f) return;
         DrawLineEx({boardX, hitY - radiusPx}, {boardX + boardW, hitY - radiusPx}, 1.5f, col);
         DrawLineEx({boardX, hitY + radiusPx}, {boardX + boardW, hitY + radiusPx}, 1.5f, col);
-        DrawText(label, (int)(boardX + 6.0f), (int)(hitY - radiusPx + 2.0f), 11, col);
+        DrawTextEx(font, label, {boardX + 6.0f, hitY - radiusPx + 2.0f}, 11.0f, 1.0f, col);
     };
 
     drawBand(stats.hitRadiusPx,     {235, 95, 95, 195},   "HIT");
@@ -16,14 +17,15 @@ void DrawRhythmDebugRadii(float boardX, float boardW, float hitY, const RhythmDe
 }
 
 RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebugStats& stats,
-                                        Font font, int /*screenW*/, int screenH, Vector2 mouse) {
+                                        Font font, int /*screenW*/, int screenH, Vector2 mouse,
+                                        bool allowLevelSelect) {
     RhythmDebugActions actions{};
     if (!dbg.enabled) return actions;
 
     float s = screenH / 760.0f;
     if (s < 0.80f) s = 0.80f;
     float w = 278.0f * s;
-    float h = 332.0f * s;
+    float h = (allowLevelSelect ? 388.0f : 332.0f) * s;
     Rectangle panel = {14.0f * s, 14.0f * s, w, h};
 
     DrawDebugPanelBox(panel, "RHYTHM DEBUG [Ctrl+Q/F1]", font, s);
@@ -33,7 +35,8 @@ RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebug
     float step = 19.0f * s;
     float fs = 13.5f * s;
 
-    DrawTextEx(font, TextFormat("LVL %d | %.1fs / %.0fs", stats.level, stats.timeElapsed, stats.duration),
+    DrawTextEx(font, TextFormat("LVL %d  D%d/4  %.0f/%.0fs", stats.level,
+                   stats.difficultyLevel, stats.timeElapsed, stats.duration),
                {x, y}, fs, 0.7f, RAYWHITE);
     y += step;
     DrawTextEx(font, TextFormat("HITS %d/%d (need %d)", stats.hits, stats.totalNotes, stats.requiredHits),
@@ -49,6 +52,24 @@ RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebug
     float bw = w - 24.0f * s;
     float bh = 30.0f * s;
     float bgap = 6.0f * s;
+
+    if (allowLevelSelect) {
+        const char* levelLabels[] = {"L1 15s", "L2 30s", "L3 45s", "L4 60s"};
+        const float levelGap = 4.0f * s;
+        const float levelButtonWidth = (bw - levelGap * 3.0f) / 4.0f;
+        for (int level = 1; level <= 4; ++level) {
+            const Rectangle levelButton{
+                x + (level - 1) * (levelButtonWidth + levelGap), y,
+                levelButtonWidth, bh
+            };
+            const Color tint = stats.level == level
+                ? Color{110, 240, 175, 235} : Color{135, 145, 140, 190};
+            if (DrawDebugActionBtn(levelButton, levelLabels[level - 1], font, s, mouse, tint)) {
+                actions.selectedLevel = level;
+            }
+        }
+        y += bh + bgap;
+    }
 
     if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Win (Skip)", font, s, mouse, {110, 240, 175, 220})) {
         actions.instantWin = true;

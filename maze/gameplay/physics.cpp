@@ -197,18 +197,9 @@ void updatePlayerAnimation(Player& player, MazeAudio& audio, int& stepCounter, f
 // Chest & exit tile triggers
 // =============================================================================
 
-static void handleChestTile(MazeGameState& state, MazeAudio& audio,
-                            const MazeCallbacks& callbacks, int row, int col,
-                            bool& exitUnlocked) {
-    bool passed = true;
-    if (callbacks.onChestChallenge) {
-        PauseMusicStream(audio.ambience);
-        StopSound(audio.lureActive);
-        passed = callbacks.onChestChallenge(state.currentLevel, &state.externalWindowClosed);
-        if (state.externalWindowClosed) return;
-        ResumeMusicStream(audio.ambience);
-    }
-
+static void finishChestChallenge(MazeGameState& state, MazeAudio& audio,
+                                 const MazeCallbacks& callbacks, int row, int col,
+                                 bool& exitUnlocked, bool passed) {
     if (passed) {
         state.maze.set(row, col, Cell::FLOOR);
         int chestIndex = state.keysCollected;
@@ -243,6 +234,51 @@ static void handleChestTile(MazeGameState& state, MazeAudio& audio,
             BANNER_ERROR_COLOR, 4.5f
         );
     }
+}
+
+static void handleChestTile(MazeGameState& state, MazeAudio& audio,
+                            const MazeCallbacks& callbacks, int row, int col,
+                            bool& exitUnlocked) {
+    if (callbacks.onChestChallenge) {
+        state.pendingChest = {row, col};
+        state.phase = GamePhase::CHEST_PROMPT;
+        state.player.moving = false;
+        state.player.sprinting = false;
+        PauseMusicStream(audio.ambience);
+        StopSound(audio.lureActive);
+        return;
+    }
+
+    finishChestChallenge(state, audio, callbacks, row, col, exitUnlocked, true);
+}
+
+void updateChestRitualPrompt(MazeGameState& state, MazeAudio& audio,
+                             const MazeCallbacks& callbacks) {
+    if (state.phase != GamePhase::CHEST_PROMPT) return;
+
+    if (IsKeyPressed(KEY_ESCAPE)) {
+        state.phase = GamePhase::PLAYING;
+        state.chestRetryCooldown = CHEST_RETRY_COOLDOWN;
+        state.showBanner("RITUAL DEFERRED - Return to the chest when ready.",
+                         BANNER_DEFAULT_COLOR, 2.5f);
+        ResumeMusicStream(audio.ambience);
+        return;
+    }
+    if (!IsKeyPressed(KEY_ENTER) && !IsKeyPressed(KEY_SPACE)) return;
+
+    bool passed = true;
+    if (callbacks.onChestChallenge) {
+        passed = callbacks.onChestChallenge(state.currentLevel, state.keysCollected,
+                                             &state.externalWindowClosed);
+        if (state.externalWindowClosed) return;
+    }
+
+    ResumeMusicStream(audio.ambience);
+    state.phase = GamePhase::PLAYING;
+    bool exitUnlocked = state.isExitUnlocked();
+    finishChestChallenge(state, audio, callbacks,
+                         state.pendingChest.row, state.pendingChest.col,
+                         exitUnlocked, passed);
 }
 
 static void handleExitTile(MazeGameState& state, MazeAudio& audio,

@@ -82,7 +82,8 @@ void drawMazeTiles(const Maze& maze, const MazeTextures& textures, const ViewBou
     }
 }
 
-void drawActiveLure(const ActiveLure& lure, const MazeTextures& textures, float timeSec) {
+void drawActiveLure(const ActiveLure& lure, const MazeTextures& textures,
+                    const CleanFont& uiFont, float timeSec) {
     if (!lure.active) return;
 
     for (int wave = 0; wave < 3; wave++) {
@@ -98,12 +99,10 @@ void drawActiveLure(const ActiveLure& lure, const MazeTextures& textures, float 
 
     float shownTime = lure.timer > 0.0f ? lure.timer : 0.0f;
     const char* timerText = TextFormat("%.1fs", shownTime);
-    int textWidth = MeasureText(timerText, 14);
-    DrawText(timerText,
-             (int)(lure.pos.x - textWidth * 0.5f),
-             (int)(lure.pos.y - TILE_SIZE * 0.52f),
-             14,
-             LURE_TIMER_COL);
+    Vector2 textSize = MeasureTextEx(uiFont.font, timerText, 14.0f, 1.0f);
+    DrawTextEx(uiFont.font, timerText,
+               {lure.pos.x - textSize.x * 0.5f, lure.pos.y - TILE_SIZE * 0.52f},
+               14.0f, 1.0f, LURE_TIMER_COL);
 }
 
 static int playerFacingToRow(Facing facing, bool& flipX) {
@@ -289,7 +288,8 @@ void drawJumpscareScreen(const MazeGameState& state, const MazeTextures& texture
     }
 }
 
-void drawEndOverlay(const MazeGameState& state, int viewW, int viewH, float uiScale) {
+void drawEndOverlay(const MazeGameState& state, const CleanFont& uiFont,
+                    int viewW, int viewH, float uiScale) {
     if (state.phase == GamePhase::GAME_OVER) {
         DrawRectangle(0, 0, viewW, viewH, {8, 2, 4, 215});
 
@@ -302,11 +302,11 @@ void drawEndOverlay(const MazeGameState& state, int viewW, int viewH, float uiSc
 
         int titleFont = (int)roundf(40.0f * uiScale);
         int subFont = (int)roundf(20.0f * uiScale);
-        drawCenteredText(title, viewW, viewH / 2 - titleFont - (int)(16 * uiScale),
+        drawCenteredText(uiFont, title, viewW, viewH / 2 - titleFont - (int)(16 * uiScale),
                          titleFont, {240, 75, 80, 255});
-        drawCenteredText(summary, viewW, viewH / 2 + (int)(8 * uiScale),
+        drawCenteredText(uiFont, summary, viewW, viewH / 2 + (int)(8 * uiScale),
                          subFont, {225, 200, 190, 255});
-        drawCenteredText(prompt, viewW, viewH / 2 + (int)(44 * uiScale),
+        drawCenteredText(uiFont, prompt, viewW, viewH / 2 + (int)(44 * uiScale),
                          subFont, {185, 180, 195, 255});
     } else if (state.phase == GamePhase::LEVEL_CLEAR) {
         DrawRectangle(0, 0, viewW, viewH, {4, 10, 12, 205});
@@ -334,11 +334,11 @@ void drawEndOverlay(const MazeGameState& state, int viewW, int viewH, float uiSc
 
         int titleFont = (int)roundf(44.0f * uiScale);
         int subFont = (int)roundf(20.0f * uiScale);
-        drawCenteredText(title, viewW, viewH / 2 - titleFont - (int)(16 * uiScale),
+        drawCenteredText(uiFont, title, viewW, viewH / 2 - titleFont - (int)(16 * uiScale),
                          titleFont, {140, 245, 205, 255});
-        drawCenteredText(summary, viewW, viewH / 2 + (int)(8 * uiScale),
+        drawCenteredText(uiFont, summary, viewW, viewH / 2 + (int)(8 * uiScale),
                          subFont, {225, 220, 230, 255});
-        drawCenteredText(prompt, viewW, viewH / 2 + (int)(44 * uiScale),
+        drawCenteredText(uiFont, prompt, viewW, viewH / 2 + (int)(44 * uiScale),
                          subFont, {235, 200, 130, 255});
     } else if (state.phase == GamePhase::VICTORY) {
         DrawRectangle(0, 0, viewW, viewH, {5, 8, 12, 215});
@@ -351,9 +351,9 @@ void drawEndOverlay(const MazeGameState& state, int viewW, int viewH, float uiSc
             : "You faced every truth and freed both souls from purgatory. Press ENTER or R to play again.";
         int titleFont = (int)roundf(38.0f * uiScale);
         int subFont = (int)roundf(20.0f * uiScale);
-        drawCenteredText(title, viewW, viewH / 2 - titleFont,
+        drawCenteredText(uiFont, title, viewW, viewH / 2 - titleFont,
                          titleFont, {165, 245, 215, 255});
-        drawCenteredText(sub, viewW, viewH / 2 + (int)(18 * uiScale),
+        drawCenteredText(uiFont, sub, viewW, viewH / 2 + (int)(18 * uiScale),
                          subFont, {225, 220, 230, 255});
     }
 }

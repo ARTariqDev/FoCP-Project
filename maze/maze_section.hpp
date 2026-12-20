@@ -12,9 +12,9 @@ struct MazeCallbacks {
     // Called automatically right after a level is completed (persists progress to level.json).
     std::function<void(int completedLevel)> onLevelCompleted;
 
-    // Optional hook called when the player interacts with a CHEST (runs Rhythm Ritual).
-    // Returns true if the player passed (>= 60%), false if they failed.
-    std::function<bool(int level, bool* outWindowClosed)> onChestChallenge;
+    // Optional hook called when the player starts the Rhythm Ritual at a chest.
+    // chestIndex is zero-based in the order chests are collected.
+    std::function<bool(int level, int chestIndex, bool* outWindowClosed)> onChestChallenge;
 
     // Optional hook called when the player unlocks a CHEST (saves the 2-3 lore papers inside).
     std::function<void(int level, int chestIndex)> onChestOpened;

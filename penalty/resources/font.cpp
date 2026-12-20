@@ -8,7 +8,7 @@ static Font tryLoadFont(const char* const* paths, int count, int baseSize, bool*
         if (!FileExists(paths[i])) continue;
         Font f = LoadFontEx(paths[i], baseSize, nullptr, 0);
         if (f.texture.id > 0) {
-            SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+            SetTextureFilter(f.texture, TEXTURE_FILTER_POINT);
             *ok = true;
             return f;
         }

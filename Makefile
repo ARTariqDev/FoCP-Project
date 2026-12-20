@@ -110,8 +110,8 @@ all: $(MAIN_TARGET) $(MAZE_TARGET) $(RYTHM_TARGET) $(PENALTY_TARGET)
 $(MAIN_TARGET): main.cpp tutorial.cpp tutorial.hpp ui_fonts.hpp $(MAZE_SRCS) $(MAZE_HDRS) monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp $(PENALTY_SRCS) $(PENALTY_HDRS) $(CONFESSOR_SRCS) $(CONFESSOR_HDRS) $(DEBUG_SRCS) $(DEBUG_HDRS)
 	$(CXX) $(CXXFLAGS) main.cpp tutorial.cpp $(MAZE_SRCS) monster/monster.cpp rythm/rythm.cpp $(PENALTY_SRCS) $(CONFESSOR_SRCS) $(DEBUG_SRCS) -o $@ $(LDFLAGS)
 
-$(MAZE_TARGET): maze/app/main.cpp ui_fonts.hpp $(MAZE_SRCS) $(MAZE_HDRS) monster/monster.cpp monster/monster.hpp
-	$(CXX) $(CXXFLAGS) maze/app/main.cpp $(MAZE_SRCS) monster/monster.cpp -o $@ $(LDFLAGS)
+$(MAZE_TARGET): maze/app/main.cpp ui_fonts.hpp $(MAZE_SRCS) $(MAZE_HDRS) monster/monster.cpp monster/monster.hpp rythm/rythm.cpp rythm/rythm.hpp debug/rythm_debug.cpp debug/rythm_debug.hpp debug/debug_ui.hpp
+	$(CXX) $(CXXFLAGS) maze/app/main.cpp $(MAZE_SRCS) monster/monster.cpp rythm/rythm.cpp debug/rythm_debug.cpp -o $@ $(LDFLAGS)
 
 $(RYTHM_TARGET): rythm/main.cpp rythm/rythm.cpp rythm/rythm.hpp debug/rythm_debug.cpp debug/rythm_debug.hpp debug/debug_ui.hpp
 	$(CXX) $(CXXFLAGS) rythm/main.cpp rythm/rythm.cpp debug/rythm_debug.cpp -o $@ $(LDFLAGS)

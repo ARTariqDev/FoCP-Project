@@ -21,6 +21,7 @@ enum class Facing {
 
 enum class GamePhase {
     PLAYING,
+    CHEST_PROMPT,
     JUMPSCARE,
     GAME_OVER,
     LEVEL_CLEAR,
@@ -156,6 +157,7 @@ struct MazeGameState {
 
     GamePhase phase = GamePhase::PLAYING;
     int keysCollected = 0;
+    GridPos pendingChest{};
     int luresRemaining = 3;
     float timeElapsed = 0.0f;
     HighScoreData highScores{};
@@ -235,9 +237,11 @@ inline void drawTile(const Texture2D& tex, int row, int col, Color tint = WHITE,
     DrawTexturePro(tex, src, dst, {0.0f, 0.0f}, 0.0f, tint);
 }
 
-inline void drawCenteredText(const char* text, int viewW, int y, int fontSize, Color color) {
-    int textWidth = MeasureText(text, fontSize);
-    DrawText(text, (viewW - textWidth) / 2, y, fontSize, color);
+inline void drawCenteredText(const CleanFont& font, const char* text, int viewW, int y,
+                             int fontSize, Color color) {
+    float size = (float)fontSize;
+    Vector2 dimensions = MeasureTextEx(font.font, text, size, 1.0f);
+    DrawTextEx(font.font, text, {(viewW - dimensions.x) * 0.5f, (float)y}, size, 1.0f, color);
 }
 
 // =============================================================================
@@ -272,7 +276,7 @@ inline void setSoundPanCompat(Sound sfx, float panLeftToRight) {
 }
 
 inline bool drawButton(Rectangle rec, const char* label, int fontSize, float uiScale,
-                       Vector2 mousePos, const ButtonColors& colors) {
+                       Vector2 mousePos, const ButtonColors& colors, const CleanFont& uiFont) {
     bool hover = CheckCollisionPointRec(mousePos, rec);
     bool pressed = hover && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
     Color bg = pressed ? colors.pressBg : (hover ? colors.hoverBg : colors.normalBg);
@@ -281,10 +285,10 @@ inline bool drawButton(Rectangle rec, const char* label, int fontSize, float uiS
     DrawRectangleRounded(rec, 0.2f, 6, bg);
     drawRoundedLinesCompat(rec, 0.2f, 6, thick, colors.border);
 
-    int textWidth = MeasureText(label, fontSize);
-    int textX = (int)(rec.x + (rec.width - textWidth) * 0.5f);
-    int textY = (int)(rec.y + (rec.height - fontSize) * 0.5f);
-    DrawText(label, textX, textY, fontSize, colors.text);
+    Vector2 textSize = MeasureTextEx(uiFont.font, label, (float)fontSize, 1.0f);
+    float textX = rec.x + (rec.width - textSize.x) * 0.5f;
+    float textY = rec.y + (rec.height - textSize.y) * 0.5f;
+    DrawTextEx(uiFont.font, label, {textX, textY}, (float)fontSize, 1.0f, colors.text);
 
     return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }

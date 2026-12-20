@@ -12,10 +12,12 @@ struct RhythmDebugActions {
     bool instantWin = false;
     bool instantFail = false;
     bool skipTenSec = false;
+    int selectedLevel = 0;
 };
 
 struct RhythmDebugStats {
     int level = 1;
+    int difficultyLevel = 1;
     float timeElapsed = 0.0f;
     float duration = 15.0f;
     int hits = 0;
@@ -31,8 +33,10 @@ struct RhythmDebugStats {
 };
 
 // Draws horizontal hit-window lines centered around hitY on the rhythm highway.
-void DrawRhythmDebugRadii(float boardX, float boardW, float hitY, const RhythmDebugStats& stats);
+void DrawRhythmDebugRadii(float boardX, float boardW, float hitY, Font font,
+                          const RhythmDebugStats& stats);
 
 // Draws the compact Ctrl+D debug panel on the top-left of the rhythm screen.
 RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebugStats& stats,
-                                        Font font, int screenW, int screenH, Vector2 mouse);
+                                        Font font, int screenW, int screenH, Vector2 mouse,
+                                        bool allowLevelSelect);

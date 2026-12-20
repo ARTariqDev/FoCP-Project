@@ -72,7 +72,7 @@ int main() {
     string splashPath = findFile("assets/title_blood_splash.png");
     if (!splashPath.empty()) {
         bloodSplash = LoadTexture(splashPath.c_str());
-        if (bloodSplash.id > 0) SetTextureFilter(bloodSplash, TEXTURE_FILTER_BILINEAR);
+        if (bloodSplash.id > 0) SetTextureFilter(bloodSplash, TEXTURE_FILTER_POINT);
     }
 
     Music ambience{};
@@ -104,7 +104,7 @@ int main() {
         savedLevel = clampInt(level, 1, MAX_LEVELS);
         saveLevel(savedLevel);
     };
-    callbacks.onChestChallenge = [&](int level, bool* windowClosed) {
+    callbacks.onChestChallenge = [&](int level, int chestIndex, bool* windowClosed) {
         if (showRhythmTutorial) {
             showRhythmTutorial = false;
             if (!RunSectionTutorial(TutorialSection::RHYTHM)) {
@@ -112,7 +112,9 @@ int main() {
                 return false;
             }
         }
-        RhythmOutcome outcome = RunRhythmSection(level, false);
+        const int chestCount = getLevelConfig(level).chestCount;
+        const int rhythmLevel = getRhythmLevelForChest(chestCount, chestIndex);
+        RhythmOutcome outcome = RunRhythmSection(rhythmLevel, false);
         if (outcome == RhythmOutcome::WINDOW_CLOSED) {
             if (windowClosed) *windowClosed = true;
             return false;
@@ -196,6 +198,12 @@ int main() {
         int h = GetRenderHeight();
         float scale = h / 860.0f;
         if (scale < 0.82f) scale = 0.82f;
+        float pixelStep = roundf(scale);
+        if (pixelStep < 1.0f) pixelStep = 1.0f;
+        pixelStep *= 2.0f;
+        auto snapToPixelGrid = [pixelStep](float value) {
+            return roundf(value / pixelStep) * pixelStep;
+        };
 
         Vector2 mouse = GetMousePosition();
         if (GetScreenWidth() > 0 && GetScreenHeight() > 0) {
@@ -212,17 +220,22 @@ int main() {
 
         float titleSize = w * 0.095f;
         if (titleSize > 112.0f * scale) titleSize = 112.0f * scale;
-        float titleY = h * 0.25f;
+        float titleY = snapToPixelGrid(h * 0.25f);
 
-        float itemW = 340.0f * scale;
-        float itemH = 58.0f * scale;
-        float itemGap = 8.0f * scale;
-        float menuY = h * 0.54f;
+        float itemW = snapToPixelGrid(340.0f * scale);
+        float itemH = snapToPixelGrid(58.0f * scale);
+        float itemGap = snapToPixelGrid(8.0f * scale);
+        float menuY = snapToPixelGrid(h * 0.54f);
 
         Rectangle rects[MENU_COUNT];
         int hovered = -1;
         for (int i = 0; i < MENU_COUNT; i++) {
-            rects[i] = {(w - itemW) * 0.5f, menuY + i * (itemH + itemGap), itemW, itemH};
+            rects[i] = {
+                snapToPixelGrid((w - itemW) * 0.5f),
+                snapToPixelGrid(menuY + i * (itemH + itemGap)),
+                itemW,
+                itemH
+            };
             if (CheckCollisionPointRec(mouse, rects[i])) {
                 hovered = i;
                 selected = i;
@@ -294,7 +307,7 @@ int main() {
         ClearBackground(BLACK);
 
         Vector2 titleSz = MeasureTextEx(titleFont.font, GAME_TITLE, titleSize, 4.0f);
-        float titleX = (w - titleSz.x) * 0.5f;
+        float titleX = snapToPixelGrid((w - titleSz.x) * 0.5f);
         DrawTextEx(titleFont.font, GAME_TITLE, {titleX, titleY}, titleSize, 4.0f, {246, 246, 248, 255});
 
         if (bloodSplash.id > 0) {
@@ -312,13 +325,18 @@ int main() {
             bool sel = (selected == i);
             bool disabled = (i == 1 && savedLevel <= 0);
 
+            drawPixelBox(rects[i],
+                         sel ? Color{34, 8, 14, 235} : Color{8, 8, 12, 210},
+                         sel ? Color{165, 18, 24, 255} : Color{82, 45, 54, 220},
+                         pixelStep);
+
             Color col = sel
                 ? (disabled ? COL_DISABLED_SEL : WHITE)
                 : (disabled ? COL_DISABLED : COL_DIM);
 
             Vector2 sz = MeasureTextEx(menuFont.font, MENU_LABELS[i], fontSize, 2.0f);
-            float tx = (w - sz.x) * 0.5f;
-            float ty = rects[i].y + (i == 1 ? 6.0f * scale : (rects[i].height - sz.y) * 0.5f);
+            float tx = snapToPixelGrid((w - sz.x) * 0.5f);
+            float ty = snapToPixelGrid(rects[i].y + (i == 1 ? 6.0f * scale : (rects[i].height - sz.y) * 0.5f));
 
             DrawTextEx(menuFont.font, MENU_LABELS[i], {tx, ty}, fontSize, 2.0f, col);
 
@@ -329,9 +347,13 @@ int main() {
             }
 
             if (sel) {
-                float lineY = (i == 1) ? (ty + sz.y + 20.0f * scale) : (ty + sz.y + 5.0f * scale);
-                DrawLineEx({tx - 12.0f * scale, lineY}, {tx + sz.x + 12.0f * scale, lineY}, 1.5f * scale, COL_LINE);
-                DrawCircle((int)(tx - 24.0f * scale), (int)(ty + sz.y * 0.5f), 3.8f * scale, COL_DOT);
+                float lineY = snapToPixelGrid((i == 1) ? (ty + sz.y + 20.0f * scale) : (ty + sz.y + 5.0f * scale));
+                DrawRectangle((int)snapToPixelGrid(tx - 12.0f * scale), (int)lineY,
+                              (int)snapToPixelGrid(sz.x + 24.0f * scale), (int)pixelStep, COL_LINE);
+                float dotSize = pixelStep * 2.0f;
+                DrawRectangle((int)snapToPixelGrid(tx - 24.0f * scale),
+                              (int)snapToPixelGrid(ty + sz.y * 0.5f - dotSize * 0.5f),
+                              (int)dotSize, (int)dotSize, COL_DOT);
             }
         }
 
