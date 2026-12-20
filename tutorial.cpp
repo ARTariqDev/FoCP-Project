@@ -1,4 +1,5 @@
 #include "tutorial.hpp"
+#include "helpers.hpp"
 #include "ui_fonts.hpp"
 #include "raylib.h"
 
@@ -41,11 +42,14 @@ struct TutAssets {
 };
 
 // Helper prototypes
-string findTutFile(const char* path);
-Texture2D loadTutTex(const char* path, int filter = TEXTURE_FILTER_POINT);
 void freeTex(Texture2D& tex);
 void drawBorder(Rectangle rec, float roundness, int segs, float thick, Color col);
-void drawCenteredText(Font font, const char* txt, float cx, float y, float size, Color col, float spacing = 1.0f);
+static inline Texture2D loadTutTex(const char* path, int filter = TEXTURE_FILTER_POINT) {
+    return LoadOptionalTexture(path, filter);
+}
+static inline void drawCenteredText(Font font, const char* txt, float cx, float y, float size, Color col, float spacing = 1.0f) {
+    DrawCenteredTextEx(font, txt, cx, y, size, col, spacing);
+}
 void drawFullTex(Texture2D tex, Rectangle dst, Color tint = WHITE);
 void drawSheet(Texture2D sheet, int cols, int rows, int col, int row, Rectangle dst, bool flipX = false, Color tint = WHITE);
 void drawCard(Font font, Rectangle card, const char* title, float titleSize, float s);
@@ -97,11 +101,7 @@ bool RunTutorialScreen(bool startGameMode) {
         if (s < 0.72f) s = 0.72f;
         if (s > 2.0f) s = 2.0f;
 
-        Vector2 mouse = GetMousePosition();
-        if (GetScreenWidth() > 0 && GetScreenHeight() > 0) {
-            mouse.x *= (float)w / GetScreenWidth();
-            mouse.y *= (float)h / GetScreenHeight();
-        }
+        Vector2 mouse = GetMouseRenderPos(w, h);
 
         if (IsKeyPressed(KEY_ESCAPE) || IsKeyPressed(KEY_BACKSPACE) ||
             (startGameMode && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)))) {
@@ -208,21 +208,6 @@ bool RunTutorialScreen(bool startGameMode) {
     return !WindowShouldClose();
 }
 
-string findTutFile(const char* path) {
-    if (FileExists(path)) return path;
-    string parent = string("../") + path;
-    if (FileExists(parent.c_str())) return parent;
-    return "";
-}
-
-Texture2D loadTutTex(const char* path, int filter) {
-    string p = findTutFile(path);
-    if (p.empty()) return Texture2D{};
-    Texture2D tex = LoadTexture(p.c_str());
-    if (tex.id > 0) SetTextureFilter(tex, filter);
-    return tex;
-}
-
 void freeTex(Texture2D& tex) {
     if (tex.id > 0) UnloadTexture(tex);
     tex = Texture2D{};
@@ -234,11 +219,6 @@ void drawBorder(Rectangle rec, float roundness, int segs, float thick, Color col
 #else
     DrawRectangleRoundedLines(rec, roundness, segs, thick, col);
 #endif
-}
-
-void drawCenteredText(Font font, const char* txt, float cx, float y, float size, Color col, float spacing) {
-    Vector2 sz = MeasureTextEx(font, txt, size, spacing);
-    DrawTextEx(font, txt, {cx - sz.x * 0.5f, y}, size, spacing, col);
 }
 
 void drawFullTex(Texture2D tex, Rectangle dst, Color tint) {
@@ -641,11 +621,7 @@ bool RunSectionTutorial(TutorialSection section) {
         if (s < 0.72f) s = 0.72f;
         if (s > 2.0f) s = 2.0f;
 
-        Vector2 mouse = GetMousePosition();
-        if (GetScreenWidth() > 0 && GetScreenHeight() > 0) {
-            mouse.x *= (float)w / GetScreenWidth();
-            mouse.y *= (float)h / GetScreenHeight();
-        }
+        Vector2 mouse = GetMouseRenderPos(w, h);
 
         if (section == TutorialSection::MAZE) {
             if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) mazePage = 1;

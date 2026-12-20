@@ -1,5 +1,6 @@
 #include "confessor.hpp"
 #include "dialogues.hpp"
+#include "helpers.hpp"
 #include "lore.hpp"
 #include "../debug/confessor_debug.hpp"
 #include "../debug/debug_ui.hpp"
@@ -38,57 +39,30 @@ struct ConfessorAssets {
     Sound heartbeat{};
 };
 
-static string findConfessorAsset(const string& path) {
-    if (FileExists(path.c_str())) return path;
-    string parent = "../" + path;
-    if (FileExists(parent.c_str())) return parent;
-    return path;
-}
-
-static Sound loadOptSound(const string& path, float volume) {
-    string full = findConfessorAsset(path);
-    if (!FileExists(full.c_str())) return Sound{};
-    Sound s = LoadSound(full.c_str());
-    SetSoundVolume(s, volume);
-    return s;
-}
-
-static Texture2D loadOptTexture(const string& path) {
-    string full = findConfessorAsset(path);
-    if (!FileExists(full.c_str())) return Texture2D{};
-    Texture2D t = LoadTexture(full.c_str());
-    // Nearest-neighbor keeps our retro pixel art sharp instead of blurry
-    if (t.id > 0) SetTextureFilter(t, TEXTURE_FILTER_POINT);
-    return t;
-}
-
 static ConfessorAssets loadConfessorAssets() {
     ConfessorAssets a;
-    a.bg = loadOptTexture("confessor/assets/confessional_bg.png");
-    a.confessor = loadOptTexture("confessor/assets/confessor_sprite.png");
-    a.paper = loadOptTexture("confessor/assets/paper_note.png");
+    a.bg = LoadOptionalTexture("confessor/assets/confessional_bg.png");
+    a.confessor = LoadOptionalTexture("confessor/assets/confessor_sprite.png");
+    a.paper = LoadOptionalTexture("confessor/assets/paper_note.png");
 
     a.serifFont = LoadCleanSerifFont(52);
     a.sansFont = LoadCleanSansFont(36);
 
-    string dronePath = findConfessorAsset("confessor/sounds/confessor_drone.wav");
-    if (FileExists(dronePath.c_str())) {
-        a.drone = LoadMusicStream(dronePath.c_str());
-        a.drone.looping = true;
-        SetMusicVolume(a.drone, 0.36f);
+    a.drone = LoadOptionalMusic("confessor/sounds/confessor_drone.wav", 0.36f, true);
+    if (a.drone.stream.buffer != nullptr) {
         PlayMusicStream(a.drone);
         a.hasDrone = true;
     }
 
-    a.tapeClick = loadOptSound("confessor/sounds/tape_click.wav", 0.72f);
-    a.tapeStop = loadOptSound("confessor/sounds/tape_stop.wav", 0.78f);
-    a.paperPick = loadOptSound("confessor/sounds/paper_pick.wav", 0.65f);
-    a.paperPut = loadOptSound("confessor/sounds/paper_put.wav", 0.60f);
-    a.stampConfirm = loadOptSound("confessor/sounds/stamp_confirm.wav", 0.78f);
-    a.bellToll = loadOptSound("confessor/sounds/absolution_bell.wav", 0.78f);
-    a.wrongGavel = loadOptSound("confessor/sounds/wrong_gavel.wav", 0.85f);
-    a.typeTick = loadOptSound("confessor/sounds/type_tick.wav", 0.22f);
-    a.heartbeat = loadOptSound("confessor/sounds/confessor_heartbeat.wav", 0.52f);
+    a.tapeClick = LoadOptionalSound("confessor/sounds/tape_click.wav", 0.72f);
+    a.tapeStop = LoadOptionalSound("confessor/sounds/tape_stop.wav", 0.78f);
+    a.paperPick = LoadOptionalSound("confessor/sounds/paper_pick.wav", 0.65f);
+    a.paperPut = LoadOptionalSound("confessor/sounds/paper_put.wav", 0.60f);
+    a.stampConfirm = LoadOptionalSound("confessor/sounds/stamp_confirm.wav", 0.78f);
+    a.bellToll = LoadOptionalSound("confessor/sounds/absolution_bell.wav", 0.78f);
+    a.wrongGavel = LoadOptionalSound("confessor/sounds/wrong_gavel.wav", 0.85f);
+    a.typeTick = LoadOptionalSound("confessor/sounds/type_tick.wav", 0.22f);
+    a.heartbeat = LoadOptionalSound("confessor/sounds/confessor_heartbeat.wav", 0.52f);
     return a;
 }
 
@@ -119,78 +93,17 @@ static void playSfx(const Sound& s) {
 }
 
 // =============================================================================
-// Simple text & layout helpers
+// Text & layout helpers (delegated to common/helpers.hpp)
 // =============================================================================
 
-static Vector2 getMouseRenderPos(int w, int h) {
-    Vector2 m = GetMousePosition();
-    if (GetScreenWidth() > 0 && GetScreenHeight() > 0) {
-        m.x *= (float)w / GetScreenWidth();
-        m.y *= (float)h / GetScreenHeight();
-    }
-    return m;
+static inline Vector2 getMouseRenderPos(int w, int h) { return GetMouseRenderPos(w, h); }
+static inline float drawWrappedText(Font font, const string& text, Rectangle box,
+                                    float fontSize, float lineHeight, Color color, float spacing = 1.0f) {
+    return DrawWrappedTextEx(font, text, box, fontSize, lineHeight, color, spacing);
 }
-
-// Draws word-wrapped text inside a rectangle and returns the bottom Y reached.
-static float drawWrappedText(Font font, const string& text, Rectangle box,
-                             float fontSize, float lineHeight, Color color, float spacing = 1.0f) {
-    float x = box.x;
-    float y = box.y;
-    string word;
-    string line;
-
-    auto flushLine = [&]() {
-        if (!line.empty()) {
-            DrawTextEx(font, line.c_str(), {x, y}, fontSize, spacing, color);
-        }
-        y += lineHeight;
-        line.clear();
-    };
-
-    for (size_t i = 0; i <= text.size(); i++) {
-        char c = (i < text.size()) ? text[i] : ' ';
-        if (c == '\n') {
-            string candidate = line.empty() ? word : (line + " " + word);
-            float cw = MeasureTextEx(font, candidate.c_str(), fontSize, spacing).x;
-            if (!line.empty() && cw > box.width) {
-                flushLine();
-                line = word;
-            } else {
-                line = candidate;
-            }
-            word.clear();
-            flushLine();
-            continue;
-        }
-
-        if (c == ' ') {
-            if (!word.empty()) {
-                string candidate = line.empty() ? word : (line + " " + word);
-                float cw = MeasureTextEx(font, candidate.c_str(), fontSize, spacing).x;
-                if (!line.empty() && cw > box.width) {
-                    flushLine();
-                    line = word;
-                } else {
-                    line = candidate;
-                }
-                word.clear();
-            }
-        } else {
-            word.push_back(c);
-        }
-    }
-
-    if (!line.empty()) {
-        DrawTextEx(font, line.c_str(), {x, y}, fontSize, spacing, color);
-        y += lineHeight;
-    }
-    return y;
-}
-
-static void drawCenteredStr(Font font, const char* text, float cx, float y,
-                            float size, Color color, float spacing = 1.2f) {
-    Vector2 sz = MeasureTextEx(font, text, size, spacing);
-    DrawTextEx(font, text, {cx - sz.x * 0.5f, y}, size, spacing, color);
+static inline void drawCenteredStr(Font font, const char* text, float cx, float y,
+                                   float size, Color color, float spacing = 1.2f) {
+    DrawCenteredTextEx(font, text, cx, y, size, color, spacing);
 }
 
 // =============================================================================
@@ -425,12 +338,12 @@ static bool drawExpandedPaper(const ConfessorAssets& a, const LoreNote& note,
     float padX = pw * 0.11f;
     float padY = ph * 0.09f;
 
-    string chapterTag = TextFormat("LEVEL %d  *  %s", note.level, note.headerLine);
+    string chapterTag = TextFormat("LEVEL %d  *  %s", note.level, note.headerLine.c_str());
     DrawTextEx(a.sansFont.font, chapterTag.c_str(),
                {sheet.x + padX, sheet.y + padY}, 18.0f * scale, 1.0f, {128, 56, 36, 235});
 
     float titleY = sheet.y + padY + 34.0f * scale;
-    DrawTextEx(a.serifFont.font, note.title,
+    DrawTextEx(a.serifFont.font, note.title.c_str(),
                {sheet.x + padX, titleY}, 34.0f * scale, 1.0f, {36, 22, 14, 255});
 
     DrawLineEx({sheet.x + padX, titleY + 46.0f * scale},
@@ -523,7 +436,7 @@ static int drawQuestionPanel(const ConfessorAssets& a, const ConfessorQuestion& 
         DrawRectangleRec(rec, optBg);
         DrawRectangleLinesEx(rec, 2.0f, optBorder);
 
-        string line = TextFormat("%c)  %s", 'A' + i, q.options[i]);
+        string line = TextFormat("%c)  %s", 'A' + i, q.options[i].c_str());
         drawWrappedText(a.sansFont.font, line,
                         {rec.x + 12.0f * scale, rec.y + (optH - 16.0f * scale) * 0.5f, rec.width - 24.0f * scale, optH},
                         15.0f * scale, 18.0f * scale, hover ? WHITE : Color{226, 214, 196, 255}, 0.5f);
@@ -873,7 +786,7 @@ ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) 
 
         bool reelsSpinning = (phase != ConfessorPhase::OUTRO_FAIL &&
                               !(phase == ConfessorPhase::VERDICT_REVEAL && !verdictPassed));
-        drawConfessorRoom(a, w, h, timeSec, tension, wrongShake, reelsSpinning, chapter.chapterTitle);
+        drawConfessorRoom(a, w, h, timeSec, tension, wrongShake, reelsSpinning, chapter.chapterTitle.c_str());
 
         vector<LoreNote> deskPapers = dbg.unlockAllNotes
             ? (showArchive ? GetAllLoreNotes() : GetNotesForLevel(level))
@@ -950,7 +863,7 @@ ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) 
             // Keep the question lightly visible behind the confirm box
             drawQuestionPanel(a, currentQ, isSinPrompt, w, h, scale, {-100, -100},
                               qIndex + 1, chapter.seqQuestionCount, fullLen);
-            int choice = drawConfirmDialog(a, currentQ.options[pendingOption],
+            int choice = drawConfirmDialog(a, currentQ.options[pendingOption].c_str(),
                                            isSinPrompt, w, h, scale, mouse);
             if (choice == -1) {
                 pendingOption = -1;
@@ -1162,7 +1075,7 @@ bool RunRevelationScreen(int level, const NotesSaveData& notesData) {
         }
 
         BeginDrawing();
-        drawConfessorRoom(a, w, h, timeSec, (beat == 1) ? 0.35f : 0.2f, 0.0f, true, chapter.chapterTitle);
+        drawConfessorRoom(a, w, h, timeSec, (beat == 1) ? 0.35f : 0.2f, 0.0f, true, chapter.chapterTitle.c_str());
 
         vector<LoreNote> deskPapers = getNotesByArchiveFilter(notesData, level, showArchive);
 
@@ -1202,7 +1115,7 @@ bool RunRevelationScreen(int level, const NotesSaveData& notesData) {
                                     {panelX + 22.0f * scale, panelY + 42.0f * scale, panelW - 44.0f * scale, 82.0f * scale},
                                     20.0f * scale, 25.0f * scale, {244, 234, 216, 255}, 0.6f);
 
-                    const char* trueSin = chapter.sinQuestion.options[chapter.sinQuestion.correctIndex];
+                    const char* trueSin = chapter.sinQuestion.options[chapter.sinQuestion.correctIndex].c_str();
                     string sinLine = string("TRUE SIN: ") + trueSin;
                     DrawLineEx({panelX + 22.0f * scale, panelY + panelH - 80.0f * scale},
                                {panelX + panelW - 22.0f * scale, panelY + panelH - 80.0f * scale},

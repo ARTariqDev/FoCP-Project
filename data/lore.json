@@ -1,0 +1,872 @@
+{
+  "notes": [
+    {
+      "level": 1,
+      "chest_index": 0,
+      "id": "L1_N1",
+      "title": "Church Choir Note",
+      "header_line": "Sunday",
+      "body": "Clara Vance fainted during choir practice tonight. Her husband Julian carried her home in the rain."
+    },
+    {
+      "level": 1,
+      "chest_index": 0,
+      "id": "L1_N2",
+      "title": "Pawn Shop Receipt",
+      "header_line": "Monday",
+      "body": "Bought one old violin from Julian Vance. He said he needed cash for his wife's cough medicine."
+    },
+    {
+      "level": 1,
+      "chest_index": 0,
+      "id": "L1_N3",
+      "title": "Note on the Table",
+      "header_line": "Tuesday",
+      "body": "Clara, I sold my mother's violin today to pay the chemist. Don't worry about me. Just rest. - Julian"
+    },
+    {
+      "level": 2,
+      "chest_index": 0,
+      "id": "L2_N1",
+      "title": "Doctor's Note",
+      "header_line": "Evening",
+      "body": "I told Julian the truth: the medicine isn't working anymore. Clara won't last the winter without a miracle."
+    },
+    {
+      "level": 2,
+      "chest_index": 0,
+      "id": "L2_N2",
+      "title": "Old Chapel Entry",
+      "header_line": "Midnight",
+      "body": "Someone played a violin behind the locked altar tonight. The church bell stopped right at midnight."
+    },
+    {
+      "level": 2,
+      "chest_index": 0,
+      "id": "L2_N3",
+      "title": "Plain Envelope",
+      "header_line": "Next Morning",
+      "body": "Found at Julian's front door: fifty gold coins and a concert contract. No return address. Only a red wax seal."
+    },
+    {
+      "level": 3,
+      "chest_index": 0,
+      "id": "L3_N1",
+      "title": "Concert Flyer",
+      "header_line": "Friday Afternoon",
+      "body": "TONIGHT: Julian Vance plays solo violin at the Grand Hall. He borrowed an ebony violin just for the show."
+    },
+    {
+      "level": 3,
+      "chest_index": 0,
+      "id": "L3_N2",
+      "title": "Newspaper Scrap",
+      "header_line": "Saturday Morning",
+      "body": "Last night's show sold out. The crowd cheered for ten minutes. Julian smiled and stayed late talking with rich guests."
+    },
+    {
+      "level": 3,
+      "chest_index": 1,
+      "id": "L3_N3",
+      "title": "Chemist Receipt",
+      "header_line": "Saturday Noon",
+      "body": "Paid by Julian Vance: three months of Clara's medicine, all upfront. He looked exhausted and rushed right back to the hall."
+    },
+    {
+      "level": 3,
+      "chest_index": 1,
+      "id": "L3_N4",
+      "title": "Clara's Note",
+      "header_line": "Saturday Night",
+      "body": "Thank you for buying my medicine, Julian. Your soup went cold though. I waited up past midnight."
+    },
+    {
+      "level": 4,
+      "chest_index": 0,
+      "id": "L4_N1",
+      "title": "Torn Contract Line",
+      "header_line": "Inside the Violin Case",
+      "body": "Rule 3: The music must never stop for love. Julian wrote next to it: 'No. Take my sleep, not her.'"
+    },
+    {
+      "level": 4,
+      "chest_index": 0,
+      "id": "L4_N2",
+      "title": "Maid's Note",
+      "header_line": "Tuesday",
+      "body": "Julian practiced until his fingers bled all night long. He kept saying he couldn't afford to slow down."
+    },
+    {
+      "level": 4,
+      "chest_index": 1,
+      "id": "L4_N3",
+      "title": "Broken String",
+      "header_line": "Wednesday",
+      "body": "The top string snapped right when Julian tried playing our wedding song. He went pale and wouldn't touch the violin again that night."
+    },
+    {
+      "level": 4,
+      "chest_index": 1,
+      "id": "L4_N4",
+      "title": "Bandage Scrap",
+      "header_line": "Wednesday Night",
+      "body": "Clara wrapped Julian's bruised fingers with a clean cloth. She wasn't angry. She just asked why he looked so scared."
+    },
+    {
+      "level": 5,
+      "chest_index": 0,
+      "id": "L5_N1",
+      "title": "Doctor's Checkup",
+      "header_line": "April 2",
+      "body": "Good news: Clara walked outside on her own today. Keep her calm and happy so she doesn't relapse."
+    },
+    {
+      "level": 5,
+      "chest_index": 0,
+      "id": "L5_N2",
+      "title": "Attic Move Note",
+      "header_line": "April 9",
+      "body": "Julian carried a small bed up to the attic room. He said his late-night playing was keeping Clara awake."
+    },
+    {
+      "level": 5,
+      "chest_index": 1,
+      "id": "L5_N3",
+      "title": "Tour Letter",
+      "header_line": "April 14",
+      "body": "Come play a solo tour in Vienna this autumn. Double the pay. No wives or family allowed on the trip."
+    },
+    {
+      "level": 5,
+      "chest_index": 1,
+      "id": "L5_N4",
+      "title": "Coat Pocket Note",
+      "header_line": "April 18",
+      "body": "I hid the Vienna letter inside my coat lining. I blamed the doctor's warning, but really I didn't want to say no."
+    },
+    {
+      "level": 5,
+      "chest_index": 2,
+      "id": "L5_N5",
+      "title": "Clara's Diary",
+      "header_line": "April 21",
+      "body": "I found the Vienna letter while sewing his coat button. He sleeps upstairs now and doesn't even tell me when he's leaving."
+    },
+    {
+      "level": 5,
+      "chest_index": 2,
+      "id": "L5_N6",
+      "title": "Neighbor's Note",
+      "header_line": "April 21 - Night",
+      "body": "They shouted through the rain tonight. Clara cried: 'You saved my life, Julian. Why won't you stay for it?'"
+    },
+    {
+      "level": 6,
+      "chest_index": 0,
+      "id": "L6_N1",
+      "title": "Train Ticket",
+      "header_line": "Sept 1",
+      "body": "One-way ticket to Vienna. At the station, Clara gave Julian her silver locket. She only asked him to write when it got cold."
+    },
+    {
+      "level": 6,
+      "chest_index": 0,
+      "id": "L6_N2",
+      "title": "Song Draft",
+      "header_line": "Sept 3",
+      "body": "A soft lullaby Julian wrote on the bouncing train. The corner says: 'For Clara, so she can hum it easily.'"
+    },
+    {
+      "level": 6,
+      "chest_index": 1,
+      "id": "L6_N3",
+      "title": "Canceled Return",
+      "header_line": "Sept 19",
+      "body": "Julian canceled his train home for one more sold-out encore. He told himself the crowd was too important to turn down."
+    },
+    {
+      "level": 6,
+      "chest_index": 1,
+      "id": "L6_N4",
+      "title": "Choir Sheet",
+      "header_line": "Sept 21",
+      "body": "Clara missed Sunday choir. Her fever is back. A neighbor says she stopped humming after no train came home."
+    },
+    {
+      "level": 6,
+      "chest_index": 2,
+      "id": "L6_N5",
+      "title": "Telegram Copy",
+      "header_line": "Sept 24",
+      "body": "To Clara: Held up by big shows. Coming home in ten days. Sending you a little song I wrote on the train."
+    },
+    {
+      "level": 6,
+      "chest_index": 2,
+      "id": "L6_N6",
+      "title": "Postman's Note",
+      "header_line": "Sept 29",
+      "body": "Dropped off the song packet today. Clara could barely lift it. She still smiled when I read that he was coming home soon."
+    },
+    {
+      "level": 7,
+      "chest_index": 0,
+      "id": "L7_N1",
+      "title": "Black Card",
+      "header_line": "Oct 12 - Backstage",
+      "body": "Left on Julian's dressing table after the show. One line inside: 'Enjoy the applause. Someone else pays for it.'"
+    },
+    {
+      "level": 7,
+      "chest_index": 0,
+      "id": "L7_N2",
+      "title": "Stagehand Note",
+      "header_line": "Oct 12",
+      "body": "Julian threw two bags of gold at a man in black and begged to quit. The man laughed and pushed the gold right back."
+    },
+    {
+      "level": 7,
+      "chest_index": 1,
+      "id": "L7_N3",
+      "title": "Burned Contract",
+      "header_line": "Oct 12 - Night",
+      "body": "The fine print finally made sense: when Julian chose the crowd over Clara, the deal started taking her breath instead of his."
+    },
+    {
+      "level": 7,
+      "chest_index": 1,
+      "id": "L7_N4",
+      "title": "Show Log",
+      "header_line": "Oct 12 - 10 PM",
+      "body": "Julian dropped the ebony violin on stage during his final bow. He ran out the back door while everyone was still clapping."
+    },
+    {
+      "level": 7,
+      "chest_index": 2,
+      "id": "L7_N5",
+      "title": "Bridge Guard",
+      "header_line": "Oct 13",
+      "body": "The storm flooded the bridge last night. A crying man tried wading across anyway. He kept repeating his wife's name."
+    },
+    {
+      "level": 7,
+      "chest_index": 2,
+      "id": "L7_N6",
+      "title": "Stable Receipt",
+      "header_line": "Oct 14 - Morning",
+      "body": "Traded his gold watch for a horse and lantern. He wouldn't stop for dry clothes or food."
+    },
+    {
+      "level": 7,
+      "chest_index": 3,
+      "id": "L7_N7",
+      "title": "Doctor's Last Entry",
+      "header_line": "Oct 14 - Dusk",
+      "body": "I did everything I could, but Clara didn't make it. She kept the folded train song under her pillow."
+    },
+    {
+      "level": 7,
+      "chest_index": 3,
+      "id": "L7_N8",
+      "title": "Door Ribbon",
+      "header_line": "Oct 14 - Night",
+      "body": "Julian ran the last two streets on foot holding his lantern. A wet black ribbon was already tied to his front door."
+    },
+    {
+      "level": 8,
+      "chest_index": 0,
+      "id": "L8_N1",
+      "title": "Burial Entry",
+      "header_line": "Oct 18",
+      "body": "Clara Vance, age 28. Julian stood by the grave in the rain long after everyone else went home."
+    },
+    {
+      "level": 8,
+      "chest_index": 0,
+      "id": "L8_N2",
+      "title": "Ash Note",
+      "header_line": "Oct 19",
+      "body": "Julian smashed the ebony violin and burned every piece in the stove. He never wanted to play for a crowd again."
+    },
+    {
+      "level": 8,
+      "chest_index": 1,
+      "id": "L8_N3",
+      "title": "Empty Church",
+      "header_line": "Oct 20",
+      "body": "He knelt in the confession booth at midnight and begged for forgiveness. Nobody answered, just cold wind and old wax."
+    },
+    {
+      "level": 8,
+      "chest_index": 1,
+      "id": "L8_N4",
+      "title": "Quick Sketch",
+      "header_line": "Oct 20",
+      "body": "Before leaving the booth, he saw a cracked white mask behind the screen. Two dim amber eyes watched him without a word."
+    },
+    {
+      "level": 8,
+      "chest_index": 2,
+      "id": "L8_N5",
+      "title": "Unsent Letter",
+      "header_line": "Oct 23",
+      "body": "Doctor, don't tell me I tried my best. I stayed away for a cheap encore. I don't deserve peace. I deserve silence."
+    },
+    {
+      "level": 8,
+      "chest_index": 2,
+      "id": "L8_N6",
+      "title": "Requiem Cover",
+      "header_line": "Oct 26",
+      "body": "'For Clara.' Julian started writing one last quiet song for her. The pages are spotted with tears and coffee."
+    },
+    {
+      "level": 8,
+      "chest_index": 3,
+      "id": "L8_N7",
+      "title": "Baker's Note",
+      "header_line": "Oct 29",
+      "body": "He hadn't touched the bread I left outside for a week. We found him slumped over the piano holding Clara's locket and her song."
+    },
+    {
+      "level": 8,
+      "chest_index": 3,
+      "id": "L8_N8",
+      "title": "Pocket Scrap",
+      "header_line": "In the Dark",
+      "body": "I woke up inside brick walls that never end. Something chases me through the halls. Wait... when I stop running, why does it sound like crying?"
+    },
+    {
+      "level": 9,
+      "chest_index": 0,
+      "id": "L9_N1",
+      "title": "Early Memory",
+      "header_line": "First Floors",
+      "body": "At first I only saw claws and red eyes under a dark hood. I ran because it was easier to think of her as a monster."
+    },
+    {
+      "level": 9,
+      "chest_index": 0,
+      "id": "L9_N2",
+      "title": "The Veil",
+      "header_line": "Middle Floors",
+      "body": "Then the hood frayed into a torn lace veil. Her posture softened. She wasn't trying to hurt me. She was reaching out."
+    },
+    {
+      "level": 9,
+      "chest_index": 1,
+      "id": "L9_N3",
+      "title": "Silver Locket",
+      "header_line": "By the Exit",
+      "body": "My lantern hit her collar before I ran. It was the same dented silver locket Clara gave me at the train station."
+    },
+    {
+      "level": 9,
+      "chest_index": 1,
+      "id": "L9_N4",
+      "title": "Scratched Note",
+      "header_line": "Margin",
+      "body": "I crossed out 'The Stalker' and wrote 'Clara' instead. She was only afraid I'd walk away behind another locked door."
+    },
+    {
+      "level": 9,
+      "chest_index": 2,
+      "id": "L9_N5",
+      "title": "About the Lure",
+      "header_line": "Observation",
+      "body": "Whenever I drop the bell lure, she stops chasing and lowers her head. She used to stand just like that while I tuned my violin."
+    },
+    {
+      "level": 9,
+      "chest_index": 2,
+      "id": "L9_N6",
+      "title": "Her Handwriting",
+      "header_line": "Inside a Chest",
+      "body": "A scrap from Clara's hymn book survived down here. 'If you hear me humming in the dark, please just turn around.'"
+    },
+    {
+      "level": 9,
+      "chest_index": 3,
+      "id": "L9_N7",
+      "title": "In the Puddle",
+      "header_line": "Wet Floor",
+      "body": "I paused a second too long by a puddle once and saw her face. She didn't look angry at all. Her eyes were full of tears."
+    },
+    {
+      "level": 9,
+      "chest_index": 3,
+      "id": "L9_N8",
+      "title": "Two Syllables",
+      "header_line": "Echo",
+      "body": "When I ran out of breath, her footsteps slowed behind me. In the quiet, I finally heard her whisper my name: 'Julian.'"
+    },
+    {
+      "level": 9,
+      "chest_index": 4,
+      "id": "L9_N9",
+      "title": "Both of Us",
+      "header_line": "Realization",
+      "body": "The devil's deal didn't only trap me in this maze. My guilt kept Clara stuck right here beside me."
+    },
+    {
+      "level": 9,
+      "chest_index": 4,
+      "id": "L9_N10",
+      "title": "Final Promise",
+      "header_line": "Last Door",
+      "body": "One more floor. When I see that white mask again, I won't hide behind excuses. I'll say all of it out loud."
+    },
+    {
+      "level": 10,
+      "chest_index": 0,
+      "id": "L10_N1",
+      "title": "Where It Started",
+      "header_line": "True Love",
+      "body": "Selling my mother's violin was real love. I don't have to erase the good part just to admit the bad."
+    },
+    {
+      "level": 10,
+      "chest_index": 0,
+      "id": "L10_N2",
+      "title": "The Chapel",
+      "header_line": "Why I Signed",
+      "body": "I signed because I was scared of losing her. Still, pride snuck in: I thought I could fix death all by myself."
+    },
+    {
+      "level": 10,
+      "chest_index": 1,
+      "id": "L10_N3",
+      "title": "The Coat",
+      "header_line": "Hidden Letter",
+      "body": "I hid the Vienna letter because I was a coward. I wanted the applause without seeing her look hurt."
+    },
+    {
+      "level": 10,
+      "chest_index": 1,
+      "id": "L10_N4",
+      "title": "The Encore",
+      "header_line": "What It Cost",
+      "body": "One extra show was never worth another quiet night next to Clara. I traded her voice for strangers clapping in the dark."
+    },
+    {
+      "level": 10,
+      "chest_index": 2,
+      "id": "L10_N5",
+      "title": "The Ashes",
+      "header_line": "Breaking Free",
+      "body": "Burning the ebony violin meant I finally hated the deal more than I loved fame. It was late, painfully late, but I chose her."
+    },
+    {
+      "level": 10,
+      "chest_index": 2,
+      "id": "L10_N6",
+      "title": "Under Her Pillow",
+      "header_line": "Clara's Words",
+      "body": "'I knew why you went to that chapel, Julian. I forgave you before you left. Come home and finish our song.'"
+    },
+    {
+      "level": 10,
+      "chest_index": 3,
+      "id": "L10_N7",
+      "title": "Last Measure",
+      "header_line": "The Song",
+      "body": "On the final page, I drew a quiet ending. The violin steps back so Clara's voice carries us home."
+    },
+    {
+      "level": 10,
+      "chest_index": 3,
+      "id": "L10_N8",
+      "title": "Double Bar",
+      "header_line": "Fresh Ink",
+      "body": "No more running. No more midnight practice. Just two people finally allowed to rest."
+    },
+    {
+      "level": 10,
+      "chest_index": 4,
+      "id": "L10_N9",
+      "title": "Her Face",
+      "header_line": "Level Ten",
+      "body": "She's still pale and haunted, still carrying that torn sheet of music. But now I finally know who has been calling my name."
+    },
+    {
+      "level": 10,
+      "chest_index": 4,
+      "id": "L10_N10",
+      "title": "Morning",
+      "header_line": "The Gate",
+      "body": "When I stop running and tell the whole truth, the exit doesn't open into darkness anymore. It opens into morning."
+    }
+  ],
+  "confessions": [
+    {
+      "level": 1,
+      "chapter_title": "CHAPTER 1 - THE BEGINNING",
+      "intro_line": "Take a look at those pages. Sounds like your name was Julian.",
+      "outro_correct": "Good. You remember who you were before all this.",
+      "revelation_summary": "Clara fainted at choir on Sunday, Julian pawned his mother's violin on Monday, and left her a note on Tuesday.",
+      "seq_questions": [
+        {
+          "prompt": "Which happened FIRST?",
+          "options": [
+            "Julian sold his violin at the pawn shop",
+            "Clara fainted during Sunday choir practice",
+            "Julian left a note on the kitchen table",
+            "Clara went back to singing at church"
+          ],
+          "correct_index": 1
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS: Why did Julian sell his mother's violin?",
+        "options": [
+          "To buy his wife Clara's cough medicine",
+          "To buy tickets to a concert",
+          "Because he hated playing music",
+          "To pay off a gambling debt"
+        ],
+        "correct_index": 0
+      }
+    },
+    {
+      "level": 2,
+      "chapter_title": "CHAPTER 2 - THE DEAL",
+      "intro_line": "You sold everything you had. Then the doctor came by. Read the notes.",
+      "outro_correct": "Right. You didn't knock on that chapel door out of greed.",
+      "revelation_summary": "The doctor said medicine wasn't working. At midnight a violin played in the locked chapel. Next morning, gold and a contract appeared at the door.",
+      "seq_questions": [
+        {
+          "prompt": "What happened right before the gold envelope appeared?",
+          "options": [
+            "Clara won a choir award",
+            "A violin played inside the locked chapel at midnight",
+            "Julian moved to a new city",
+            "The doctor cured Clara completely"
+          ],
+          "correct_index": 1
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS: Why did you make the midnight deal?",
+        "options": [
+          "You wanted to be famous at any cost",
+          "You were terrified of losing Clara and tried to fix it yourself",
+          "You didn't like living in the town",
+          "The doctor told you to go to the chapel"
+        ],
+        "correct_index": 1
+      }
+    },
+    {
+      "level": 3,
+      "chapter_title": "CHAPTER 3 - FIRST CONCERT",
+      "intro_line": "Money came in fast. See how Friday and Saturday went.",
+      "outro_correct": "Yeah. Paying the bills didn't replace sitting beside her.",
+      "revelation_summary": "Friday night was the sold-out show, Saturday morning Julian paid for Clara's medicine, and Saturday night he stayed out celebrating while her soup went cold.",
+      "seq_questions": [
+        {
+          "prompt": "What did Julian do on Saturday night?",
+          "options": [
+            "Ate dinner early with Clara",
+            "Sold the ebony violin",
+            "Stayed out celebrating while Clara waited past midnight",
+            "Left town on a boat"
+          ],
+          "correct_index": 2
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS YOUR SIN: What went wrong after your first big show?",
+        "options": [
+          "You bought her medicine, then chose strangers' praise over being home with her",
+          "You refused to buy her medicine at all",
+          "You broke her choir book on purpose",
+          "You stopped playing music forever"
+        ],
+        "correct_index": 0
+      }
+    },
+    {
+      "level": 4,
+      "chapter_title": "CHAPTER 4 - THE CATCH",
+      "intro_line": "Look at what was tucked inside the violin case.",
+      "outro_correct": "Even the string warned you. Keep going.",
+      "revelation_summary": "Julian found Rule 3 inside the case, practiced until his fingers bled, snapped the string trying to play their wedding song, and Clara wrapped his hands.",
+      "seq_questions": [
+        {
+          "prompt": "What happened when Julian tried to play their wedding song?",
+          "options": [
+            "The crowd gave him a prize",
+            "The top string snapped and he froze in fear",
+            "The doctor walked in and praised him",
+            "Nothing happened at all"
+          ],
+          "correct_index": 1
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS YOUR SIN: Why were you scared to play your own wedding song?",
+        "options": [
+          "You feared the deal would punish you for caring about love",
+          "You forgot how to play violin",
+          "You thought the song sounded boring",
+          "Clara asked you never to play it"
+        ],
+        "correct_index": 0
+      }
+    },
+    {
+      "level": 5,
+      "chapter_title": "CHAPTER 5 - UPSTAIRS",
+      "intro_line": "Clara started feeling better in April. Yet you pulled away.",
+      "outro_correct": "Fair. You finally stopped making excuses for that letter.",
+      "revelation_summary": "April 2 Clara felt better. April 9 Julian moved upstairs. April 14 the Vienna letter came. April 18 he hid it in his coat. April 21 Clara found it and they fought.",
+      "seq_questions": [
+        {
+          "prompt": "How did Clara find out about the Vienna tour?",
+          "options": [
+            "Julian told her over breakfast",
+            "The doctor mailed her a copy",
+            "She found the hidden letter while sewing his coat button",
+            "She read about it in a church flyer"
+          ],
+          "correct_index": 2
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS YOUR SIN: Why did you hide the Vienna letter?",
+        "options": [
+          "To plan a surprise vacation for both of you",
+          "Because you were afraid to tell her you wanted to go",
+          "Because you threw it away immediately",
+          "Because it was sent to the wrong house"
+        ],
+        "correct_index": 1
+      }
+    },
+    {
+      "level": 6,
+      "chapter_title": "CHAPTER 6 - THE TOUR",
+      "intro_line": "September came fast. A train ticket, a song, and an empty chair.",
+      "outro_correct": "Yeah. A song isn't the same as coming home.",
+      "revelation_summary": "Sept 1 Julian left. Sept 3 he wrote a lullaby. Sept 19 he canceled his trip home for an encore. Sept 21 Clara relapsed. Sept 29 the song arrived too late.",
+      "seq_questions": [
+        {
+          "prompt": "Why did Julian cancel his September 19 train home?",
+          "options": [
+            "The tracks were destroyed by snow",
+            "He stayed to play one more sold-out encore",
+            "Clara told him not to come home",
+            "He lost his ticket at the hotel"
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "What happened two days later on September 21?",
+          "options": [
+            "Clara got better and traveled to Vienna",
+            "Julian returned home early",
+            "Clara missed choir because her fever came back",
+            "The tour ended"
+          ],
+          "correct_index": 2
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS YOUR SIN: What made the train song hurt instead of help?",
+        "options": [
+          "You promised to come home after already choosing another show over her",
+          "You wrote the wrong name on the cover",
+          "You sent it to the wrong city",
+          "You sold the song to another player"
+        ],
+        "correct_index": 0
+      }
+    },
+    {
+      "level": 7,
+      "chapter_title": "CHAPTER 7 - TOO LATE",
+      "intro_line": "October 12 was the night the bill came due.",
+      "outro_correct": "At least you tried to run home. Even if the bridge didn't let you.",
+      "revelation_summary": "Julian tried returning the gold, learned the deal was taking Clara's breath, ran off stage, got blocked by the flooded bridge, traded his watch for a horse, and arrived to find the black ribbon.",
+      "seq_questions": [
+        {
+          "prompt": "What did Julian do right after dropping the violin on stage?",
+          "options": [
+            "Stayed for another encore",
+            "Ran out the back door to get home to Clara",
+            "Bought a bigger house in Vienna",
+            "Went to sleep backstage"
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "What was waiting on Julian's front door on October 14?",
+          "options": [
+            "A bouquet of fresh flowers",
+            "Another tour contract",
+            "A wet black mourning ribbon",
+            "Clara standing outside waving"
+          ],
+          "correct_index": 2
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS YOUR SIN: What did the burned contract finally show you?",
+        "options": [
+          "Gold can cancel any promise",
+          "Every time you chose the crowd, the deal drained Clara instead of you",
+          "The doctor had been lying all along",
+          "You owed money to the stable"
+        ],
+        "correct_index": 1
+      }
+    },
+    {
+      "level": 8,
+      "chapter_title": "CHAPTER 8 - AFTER",
+      "intro_line": "You broke the violin. Then you stopped eating. Piece the week together.",
+      "outro_correct": "You remember the mask now, don't you?",
+      "revelation_summary": "Clara was buried Oct 18. Julian burned the violin Oct 19, went to the empty church Oct 20, wrote her song Oct 26, and collapsed Oct 29 before waking in the maze.",
+      "seq_questions": [
+        {
+          "prompt": "What did Julian do with the ebony violin on October 19?",
+          "options": [
+            "Sold it back to the pawn shop",
+            "Gave it to a student",
+            "Smashed it and burned it in the stove",
+            "Buried it in the garden"
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "What did Julian finally realize about the crying figure in the maze?",
+          "options": [
+            "It was just the wind in the bricks",
+            "It wasn't chasing out of hate - it sounded like crying",
+            "It was a guard looking for gold",
+            "It was the doctor calling for him"
+          ],
+          "correct_index": 1
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS YOUR SIN: Why did you write that you deserved only silence?",
+        "options": [
+          "Because you couldn't forgive yourself for choosing the encore over her",
+          "Because you wanted people to feel sorry for you",
+          "Because you forgot Clara's name",
+          "Because you were angry at the baker"
+        ],
+        "correct_index": 0
+      }
+    },
+    {
+      "level": 9,
+      "chapter_title": "CHAPTER 9 - HER FACE",
+      "intro_line": "You've seen her closely now. Stop running from her name.",
+      "outro_correct": "One floor left. Don't look away.",
+      "revelation_summary": "The hood became a veil, you recognized Clara's silver locket, noticed she bows at the bell lure, heard her whisper 'Julian', and realized you are both stuck here.",
+      "seq_questions": [
+        {
+          "prompt": "What clue around her collar proved who she was?",
+          "options": [
+            "A gold concert medal",
+            "The dented silver locket Clara gave him at the station",
+            "A train conductor's whistle",
+            "A brass chapel key"
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "Why did she stop chasing whenever the bell lure rang?",
+          "options": [
+            "The sound hurt her ears",
+            "She lowered her head to listen, like she used to when he tuned",
+            "She was hiding from the guards",
+            "She wanted to break the bell"
+          ],
+          "correct_index": 1
+        }
+      ],
+      "sin_question": {
+        "prompt": "CONFESS YOUR SIN: Why was it easier to think of her as a monster?",
+        "options": [
+          "Running from a monster is easier than facing the wife you left alone",
+          "Because she wore a brand-new party dress",
+          "Because she never spoke to you in life",
+          "Because the maze locked your eyes shut"
+        ],
+        "correct_index": 0
+      }
+    },
+    {
+      "level": 10,
+      "chapter_title": "CHAPTER 10 - THE FINAL CONFESSION",
+      "intro_line": "Last tape, Julian. Let's put the whole story together. Check PAST NOTES anytime.",
+      "outro_correct": "You remembered all of it - the love and the cost. Go on. Step into the morning.",
+      "revelation_summary": "Clara got sick and Julian sold his violin before making the midnight deal. Fame pulled him away (moving upstairs, hiding the Vienna letter, canceling his train for an encore), and the deal took Clara's breath. After burning the violin and waking in purgatory, he realized the Stalker was Clara - and finally faced his ultimate sin.",
+      "seq_questions": [
+        {
+          "prompt": "PIECE 1 - THE BEGINNING: How did Julian's story start?",
+          "options": [
+            "Clara got sick -> Julian sold his mother's violin -> midnight chapel deal",
+            "Midnight chapel deal -> Julian sold his violin -> Clara got sick",
+            "Julian left for Vienna -> Clara fainted -> Julian sold his violin",
+            "Clara got sick -> Julian ran away -> burned the ebony violin"
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "PIECE 2 - PULLING AWAY: What happened after his first concert?",
+          "options": [
+            "He gave up music and stayed home every evening",
+            "He found Rule 3, moved upstairs, and hid the Vienna tour letter",
+            "He told Clara everything about the tour right away",
+            "He moved straight into the chapel"
+          ],
+          "correct_index": 1
+        },
+        {
+          "prompt": "PIECE 3 - THE PRICE: Why didn't Julian make it back in time?",
+          "options": [
+            "He canceled his train home for an encore, and the deal took Clara's breath",
+            "Clara refused to open the door when he arrived early",
+            "He forgot the name of his town",
+            "The postman hid his train ticket"
+          ],
+          "correct_index": 0
+        },
+        {
+          "prompt": "PIECE 4 - PURGATORY: Who was the figure chasing you in the maze?",
+          "options": [
+            "The devil collecting unpaid gold coins",
+            "A guard trying to lock the outer gate",
+            "Clara - trapped beside your guilt and reaching out to you",
+            "The doctor looking for his medicine bag"
+          ],
+          "correct_index": 2
+        },
+        {
+          "prompt": "PIECE 5 - THE FULL STORY: Put the whole journey in order:",
+          "options": [
+            "Violin deal -> Vienna encore -> Lost Clara -> Burned violin -> Faced Clara",
+            "Burned violin -> Lost Clara -> Violin deal -> Faced Clara -> Vienna encore",
+            "Vienna encore -> Violin deal -> Faced Clara -> Burned violin -> Lost Clara",
+            "Lost Clara -> Vienna encore -> Burned violin -> Violin deal -> Faced Clara"
+          ],
+          "correct_index": 0
+        }
+      ],
+      "sin_question": {
+        "prompt": "WHAT WAS YOUR ULTIMATE SIN?",
+        "options": [
+          "Making a deal out of love when Clara first got sick",
+          "Breaking the ebony violin after the funeral",
+          "Choosing pride, applause, and fear over staying beside the wife you promised to protect",
+          "Forgetting how to play your wedding song"
+        ],
+        "correct_index": 2
+      }
+    }
+  ]
+}

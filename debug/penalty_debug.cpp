@@ -7,6 +7,7 @@ PenaltyDebugActions DrawPenaltyDebugPanel(const PenaltyState& s, const PenaltyAs
     PenaltyDebugActions actions{};
     if (!s.showDebugOverlay) return actions;
 
+    ScopedGuiScale guiScale(s.screenWidth, s.screenHeight);
     Font font = (a != nullptr && a->hasTitleFont) ? a->titleFont : GetFontDefault();
     float scale = s.screenHeight / 760.0f;
     if (scale < 0.80f) scale = 0.80f;
@@ -17,7 +18,7 @@ PenaltyDebugActions DrawPenaltyDebugPanel(const PenaltyState& s, const PenaltyAs
     DrawDebugPanelBox(panel, "PENALTY DEBUG [Ctrl+Q/F1]", font, scale);
 
     float x = panel.x + 12.0f * scale;
-    float y = panel.y + 38.0f * scale;
+    float y = panel.y + 34.0f * scale;
     float step = 20.0f * scale;
     float fs = 13.5f * scale;
 
@@ -52,22 +53,14 @@ PenaltyDebugActions DrawPenaltyDebugPanel(const PenaltyState& s, const PenaltyAs
     float bh = 30.0f * scale;
     float bgap = 6.0f * scale;
 
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Survive (Skip)", font, scale, mouse, {110, 240, 175, 220})) {
-        actions.instantSurvive = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Survive (Skip)", font, scale, mouse, {110, 240, 175, 220})) actions.instantSurvive = true;
     y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Trigger Jumpscare", font, scale, mouse, {235, 95, 95, 220})) {
-        actions.triggerJumpscare = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Trigger Jumpscare", font, scale, mouse, {235, 95, 95, 220})) actions.triggerJumpscare = true;
     y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Force Spawn Threat", font, scale, mouse, {235, 195, 110, 220})) {
-        actions.forceSpawn = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Force Spawn Threat", font, scale, mouse, {235, 195, 110, 220})) actions.forceSpawn = true;
     y += bh + bgap;
     if (DrawDebugActionBtn({x, y, bw, bh}, freezeShift ? "Freeze Shift: ON" : "Freeze Shift: OFF",
-                           font, scale, mouse, freezeShift ? Color{140, 225, 250, 245} : Color{135, 145, 140, 190})) {
-        actions.toggleFreeze = true;
-    }
+                           font, scale, mouse, freezeShift ? Color{140, 225, 250, 245} : Color{135, 145, 140, 190})) actions.toggleFreeze = true;
 
     return actions;
 }

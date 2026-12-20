@@ -1,5 +1,10 @@
 #pragma once
 
+#include "json.hpp"
+
+#include <array>
+#include <fstream>
+
 const int MAX_LEVELS = 10;
 
 struct LevelConfig {
@@ -22,42 +27,68 @@ struct LevelConfig {
     float searchMaxRadiusTiles = 12.0f;
 };
 
-inline LevelConfig getLevelConfig(int level) {
-    if (level < 1) level = 1;
-    if (level > MAX_LEVELS) level = MAX_LEVELS;
-
+inline LevelConfig makeFallbackLevelConfig(int level) {
     LevelConfig cfg;
     cfg.level = level;
-
-    // Maze grows +2 rows and +2 cols each level (15x21 -> 33x39)
     cfg.rows = 13 + 2 * level;
     cfg.cols = 19 + 2 * level;
-
-    // Chests: 1, 1, 2, 2, 3, 3, 4, 4, 5, 5
     cfg.chestCount = (level + 1) / 2;
-
-    // Lures: 3 up to 7
     cfg.lureCount = 3 + (level - 1) / 2;
-
     cfg.timeLimitSec = 65.0f + (level - 1) * 18.0f + cfg.chestCount * 12.0f;
-
-    // Monster speeds (player walk = 180, sprint = 297)
     cfg.monsterSearchSpeed = 75.0f + (level - 1) * 5.0f;
     cfg.monsterInvestigateSpeed = 100.0f + (level - 1) * 5.0f;
     cfg.monsterChaseSpeed = 135.0f + (level - 1) * 7.0f;
-
     cfg.losRangeTiles = 7.5f + (level - 1) * 0.25f;
-    cfg.visionHalfAngleDeg = 65.0f;
-    cfg.closeSenseWalkTiles = 2.5f;
-    cfg.closeSenseSprintTiles = 4.2f;
     cfg.chaseBreakRadiusTiles = 5.5f + (level - 1) * 0.22f;
-
-    // Search ring gets smaller every level so the monster gets closer
-    cfg.searchMaxRadiusTiles = (float)(13 - level);
+    cfg.searchMaxRadiusTiles = static_cast<float>(13 - level);
     int minR = (11 - level) / 2;
-    cfg.searchMinRadiusTiles = (float)(minR < 1 ? 1 : minR);
-
+    cfg.searchMinRadiusTiles = static_cast<float>(minR < 1 ? 1 : minR);
     return cfg;
+}
+
+// Loads all 10 maze level configs from data/levels.json once (with formula fallbacks).
+inline const LevelConfig& getLevelConfig(int level) {
+    static std::array<LevelConfig, MAX_LEVELS> configs;
+    static bool loaded = false;
+
+    if (!loaded) {
+        loaded = true;
+        for (int i = 0; i < MAX_LEVELS; i++) {
+            configs[i] = makeFallbackLevelConfig(i + 1);
+        }
+
+        std::ifstream in("data/levels.json");
+        if (!in.is_open()) in.open("../data/levels.json");
+        if (in.is_open()) {
+            nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+            if (!j.is_discarded() && j.contains("levels") && j["levels"].is_array()) {
+                for (const auto& item : j["levels"]) {
+                    int lvl = item.value("level", 0);
+                    if (lvl < 1 || lvl > MAX_LEVELS) continue;
+                    LevelConfig& c = configs[lvl - 1];
+                    c.rows = item.value("rows", c.rows);
+                    c.cols = item.value("cols", c.cols);
+                    c.chestCount = item.value("chest_count", c.chestCount);
+                    c.lureCount = item.value("lure_count", c.lureCount);
+                    c.timeLimitSec = item.value("time_limit_sec", c.timeLimitSec);
+                    c.monsterSearchSpeed = item.value("monster_search_speed", c.monsterSearchSpeed);
+                    c.monsterInvestigateSpeed = item.value("monster_investigate_speed", c.monsterInvestigateSpeed);
+                    c.monsterChaseSpeed = item.value("monster_chase_speed", c.monsterChaseSpeed);
+                    c.losRangeTiles = item.value("los_range_tiles", c.losRangeTiles);
+                    c.visionHalfAngleDeg = item.value("vision_half_angle_deg", c.visionHalfAngleDeg);
+                    c.closeSenseWalkTiles = item.value("close_sense_walk_tiles", c.closeSenseWalkTiles);
+                    c.closeSenseSprintTiles = item.value("close_sense_sprint_tiles", c.closeSenseSprintTiles);
+                    c.chaseBreakRadiusTiles = item.value("chase_break_radius_tiles", c.chaseBreakRadiusTiles);
+                    c.searchMinRadiusTiles = item.value("search_min_radius_tiles", c.searchMinRadiusTiles);
+                    c.searchMaxRadiusTiles = item.value("search_max_radius_tiles", c.searchMaxRadiusTiles);
+                }
+            }
+        }
+    }
+
+    if (level < 1) level = 1;
+    if (level > MAX_LEVELS) level = MAX_LEVELS;
+    return configs[level - 1];
 }
 
 inline int getRhythmLevelForChest(int chestCount, int chestIndex) {

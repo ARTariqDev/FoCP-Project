@@ -1,10 +1,10 @@
 #pragma once
 
+#include "helpers.hpp"
 #include "json.hpp"
 #include "levels.hpp"
 
 #include <cmath>
-#include <filesystem>
 #include <fstream>
 #include <vector>
 
@@ -35,8 +35,7 @@ inline void RecomputeOverallBest(HighScoreData& data) {
 }
 
 inline void SaveHighScores(const HighScoreData& data) {
-    std::error_code ec;
-    std::filesystem::create_directories("data", ec);
+    EnsureDataDir();
 
     std::ofstream outFile(HIGHSCORES_FILE, std::ios::trunc);
     if (!outFile.is_open()) return;

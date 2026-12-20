@@ -1,49 +1,12 @@
 #include "debug.hpp"
 #include "../gameplay/physics.hpp"
+#include "debug_ui.hpp"
 
 #include <cmath>
 
 using namespace std;
 
-// Debug sidebar colors (Ctrl+D)
-const Color DBG_PANEL_BG = {14, 12, 20, 240};
-const Color DBG_PANEL_BORDER = {150, 50, 60, 240};
-const Color DBG_HEADER = {255, 110, 110, 255};
-const Color DBG_SUBHEADER = {170, 165, 185, 255};
 const Color DBG_SEPARATOR = {70, 45, 55, 200};
-
-const ButtonColors DBG_NAV_BTN = {
-    {45, 36, 58, 255}, {72, 56, 90, 255}, {95, 70, 115, 255}, {125, 100, 145, 230}, WHITE
-};
-const ButtonColors DBG_LEVEL_ACTIVE = {
-    {155, 48, 56, 255}, {175, 58, 66, 255}, {195, 68, 76, 255},
-    {245, 195, 125, 255}, {255, 240, 200, 255}
-};
-const ButtonColors DBG_LEVEL_IDLE = {
-    {38, 32, 50, 255}, {68, 54, 86, 255}, {195, 68, 76, 255},
-    {100, 84, 120, 215}, {215, 210, 225, 255}
-};
-const ButtonColors DBG_RESET_SPEED_BTN = {
-    {40, 34, 52, 255}, {68, 55, 78, 255}, {85, 68, 95, 255}, {110, 90, 125, 230}, WHITE
-};
-const ButtonColors DBG_REGEN_BTN = {
-    {105, 32, 42, 255}, {145, 42, 52, 255}, {170, 45, 55, 255}, {220, 110, 115, 240}, WHITE
-};
-const ButtonColors DBG_ALERT_BTN = {
-    {105, 68, 24, 255}, {145, 92, 32, 255}, {175, 112, 38, 255}, {235, 175, 85, 235}, WHITE
-};
-const ButtonColors DBG_TIMER_BTN = {
-    {38, 52, 62, 255}, {54, 76, 92, 255}, {70, 95, 115, 255}, {110, 165, 195, 230}, WHITE
-};
-const ButtonColors DBG_RHYTHM_BTN = {
-    {75, 28, 55, 255}, {110, 40, 80, 255}, {135, 50, 98, 255}, {200, 110, 165, 230}, WHITE
-};
-const ButtonColors DBG_PENALTY_BTN = {
-    {78, 35, 28, 255}, {115, 50, 38, 255}, {140, 62, 48, 255}, {215, 125, 95, 230}, WHITE
-};
-const ButtonColors DBG_SKIP_LVL_BTN = {
-    {26, 78, 48, 255}, {38, 112, 68, 255}, {50, 140, 86, 255}, {110, 240, 175, 240}, WHITE
-};
 
 static void drawDebugText(const CleanFont& uiFont, const char* text, float x, float y,
                           float size, Color color) {
@@ -111,23 +74,9 @@ DebugLayout buildDebugLayout(int viewW, int viewH, float uiScale) {
     return layout;
 }
 
-void handleDebugSliderInput(MazeGameState& state, const DebugLayout& layout, Vector2 mousePos) {
-    if (!state.debugMode) {
-        state.draggingSpeedSlider = false;
-        return;
-    }
-
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-        CheckCollisionPointRec(mousePos, layout.speedHitbox)) {
-        state.draggingSpeedSlider = true;
-    }
-    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-        state.draggingSpeedSlider = false;
-    }
-    if (state.draggingSpeedSlider) {
-        float t = clampf((mousePos.x - layout.speedTrack.x) / layout.speedTrack.width, 0.0f, 1.0f);
-        state.player.speed = DEBUG_SPEED_MIN + t * (DEBUG_SPEED_MAX - DEBUG_SPEED_MIN);
-    }
+void handleDebugSliderInput(MazeGameState& state, const DebugLayout& /*layout*/, Vector2 /*mousePos*/) {
+    // Handled directly by raygui's GuiSliderBar in drawDebugSidebar().
+    if (!state.debugMode) state.draggingSpeedSlider = false;
 }
 
 // =============================================================================
@@ -339,37 +288,27 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
                       const CleanFont& uiFont, const DebugLayout& layout,
                       float uiScale, Vector2 mousePos,
                       void (*onLoadLevel)(MazeGameState&, MazeAudio&, int)) {
-    DrawRectangleRec(layout.panel, DBG_PANEL_BG);
-    DrawRectangleLinesEx(layout.panel, minScaled(1.5f, uiScale, 1.5f), DBG_PANEL_BORDER);
+    ScopedGuiScale guiScale(GetRenderWidth(), GetRenderHeight());
+    ApplyDarkDebugGuiStyle(uiFont.font, uiScale, {175, 68, 78, 240});
+    GuiPanel(layout.panel, TextFormat("DEBUG MODE (LVL %d/%d) [Ctrl+D]", state.currentLevel, MAX_LEVELS));
 
-    int h1Font = (int)roundf(22.0f * uiScale);
     int labelFont = (int)roundf(15.0f * uiScale);
     int smallFont = (int)roundf(13.0f * uiScale);
-    float sepThick = minScaled(1.0f, uiScale, 1.0f);
 
-    drawDebugText(uiFont, TextFormat("DEBUG MODE (LVL %d/%d)", state.currentLevel, MAX_LEVELS),
-                  layout.innerX, layout.panel.y + 16.0f * uiScale, (float)h1Font, DBG_HEADER);
-    drawDebugText(uiFont, "Ctrl+D to close  |  Space: Lure",
-                  layout.innerX, layout.panel.y + 44.0f * uiScale,
-                  (float)smallFont, DBG_SUBHEADER);
-    DrawLineEx({layout.innerX, layout.panel.y + 70.0f * uiScale},
-               {layout.innerX + layout.innerW, layout.panel.y + 70.0f * uiScale},
-               sepThick, DBG_SEPARATOR);
+    drawDebugText(uiFont, "Space: Lure  |  Keys 1-9, 0=10",
+                  layout.innerX, layout.panel.y + 42.0f * uiScale,
+                  (float)smallFont, {180, 175, 195, 255});
 
-    // Level navigation buttons
-    if (drawButton(layout.prevLvlBtn, "< Prev Lvl", smallFont, uiScale, mousePos,
-                   DBG_NAV_BTN, uiFont)) {
-        int prevLvl = (state.currentLevel > 1) ? state.currentLevel - 1 : MAX_LEVELS;
-        onLoadLevel(state, audio, prevLvl);
+    // Level navigation buttons (raygui)
+    if (GuiButton(layout.prevLvlBtn, "< Prev Lvl")) {
+        onLoadLevel(state, audio, (state.currentLevel > 1) ? state.currentLevel - 1 : MAX_LEVELS);
     }
-    if (drawButton(layout.nextLvlBtn, "Next Lvl >", smallFont, uiScale, mousePos,
-                   DBG_NAV_BTN, uiFont)) {
-        int nextLvl = (state.currentLevel < MAX_LEVELS) ? state.currentLevel + 1 : 1;
-        onLoadLevel(state, audio, nextLvl);
+    if (GuiButton(layout.nextLvlBtn, "Next Lvl >")) {
+        onLoadLevel(state, audio, (state.currentLevel < MAX_LEVELS) ? state.currentLevel + 1 : 1);
     }
 
     // 1..10 quick jump grid
-    drawDebugText(uiFont, "Jump to Level (Keys 1-9, 0=10):",
+    drawDebugText(uiFont, "Jump to Level:",
                   layout.innerX, layout.gridTopY - 18.0f * uiScale,
                   (float)smallFont, {205, 195, 215, 255});
     for (int lvl = 1; lvl <= MAX_LEVELS; lvl++) {
@@ -381,56 +320,43 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
             layout.lvlBtnW,
             layout.lvlBtnH
         };
-        const ButtonColors& style = (lvl == state.currentLevel)
-            ? DBG_LEVEL_ACTIVE
-            : DBG_LEVEL_IDLE;
-        if (drawButton(btn, TextFormat("%d", lvl), smallFont, uiScale, mousePos, style, uiFont)) {
+        Color border = (lvl == state.currentLevel) ? Color{245, 195, 125, 255} : Color{110, 92, 130, 220};
+        if (DrawDebugActionBtn(btn, TextFormat("%d", lvl), uiFont.font, uiScale, mousePos, border)) {
             onLoadLevel(state, audio, lvl);
         }
     }
 
-    // Speed slider
+    // Walk speed slider (raygui handles input + visuals in 1 call!)
     drawDebugText(uiFont, TextFormat("Walk Speed: %.0f px/s", state.player.speed),
                   layout.innerX, layout.speedTrack.y - 24.0f * uiScale,
                   (float)labelFont, {235, 215, 180, 255});
-    float frac = clampf((state.player.speed - DEBUG_SPEED_MIN) / (DEBUG_SPEED_MAX - DEBUG_SPEED_MIN),
-                        0.0f, 1.0f);
-    DrawRectangleRounded(layout.speedTrack, 0.5f, 6, {42, 38, 54, 255});
-    DrawRectangleRounded({layout.speedTrack.x, layout.speedTrack.y,
-                          layout.speedTrack.width * frac, layout.speedTrack.height},
-                         0.5f, 6, {195, 65, 75, 255});
-    float knobX = layout.speedTrack.x + layout.speedTrack.width * frac;
-    float knobY = layout.speedTrack.y + layout.speedTrack.height * 0.5f;
-    float knobR = (state.draggingSpeedSlider ? 10.5f : 9.0f) * uiScale;
-    DrawCircle((int)knobX, (int)knobY, knobR, {240, 210, 155, 255});
-    DrawCircleLines((int)knobX, (int)knobY, knobR, {25, 18, 28, 255});
+    ApplyDarkDebugGuiStyle(uiFont.font, uiScale, {200, 75, 85, 240});
+    GuiSliderBar({layout.speedTrack.x, layout.speedTrack.y - 2.0f * uiScale,
+                  layout.speedTrack.width, 16.0f * uiScale},
+                 nullptr, nullptr, &state.player.speed, DEBUG_SPEED_MIN, DEBUG_SPEED_MAX);
 
     // Action buttons
-    if (drawButton(layout.resetSpeedBtn, "Reset Speed (180)", smallFont, uiScale, mousePos,
-                   DBG_RESET_SPEED_BTN, uiFont)) {
+    if (DrawDebugActionBtn(layout.resetSpeedBtn, "Reset Speed (180)", uiFont.font, uiScale, mousePos, {125, 105, 145, 230})) {
         state.player.speed = DEFAULT_WALK_SPEED;
     }
-    if (drawButton(layout.regenBtn, "Generate New Maze", labelFont, uiScale, mousePos,
-                   DBG_REGEN_BTN, uiFont)) {
+    if (DrawDebugActionBtn(layout.regenBtn, "Generate New Maze", uiFont.font, uiScale, mousePos, {220, 110, 115, 240})) {
         onLoadLevel(state, audio, state.currentLevel);
     }
-    if (drawButton(layout.alertBtn, "Simulate Chest Alert", smallFont, uiScale, mousePos,
-                   DBG_ALERT_BTN, uiFont)) {
+    if (DrawDebugActionBtn(layout.alertBtn, "Simulate Chest Alert", uiFont.font, uiScale, mousePos, {235, 175, 85, 235})) {
         GridPos target = findAlertTarget(state);
         state.monster.triggerAlert(target);
         state.showBanner(TextFormat("DEBUG: Monster ALERTED to (%d, %d)!", target.row, target.col),
                          {255, 185, 75, 255}, 3.0f);
     }
-    if (drawButton(layout.timerBtn, state.timerPaused ? "Resume Timer" : "Pause Timer",
-                   smallFont, uiScale, mousePos, DBG_TIMER_BTN, uiFont)) {
+    if (DrawDebugActionBtn(layout.timerBtn, state.timerPaused ? "Resume Timer" : "Pause Timer",
+                           uiFont.font, uiScale, mousePos, {110, 165, 195, 230})) {
         state.timerPaused = !state.timerPaused;
     }
 
     float lastBottom = layout.timerBtn.y + layout.timerBtn.height;
     if (callbacks.onChestChallenge || callbacks.onPenaltyChallenge) {
         if (callbacks.onChestChallenge &&
-            drawButton(layout.testRhythmBtn, "Test Rhythm", smallFont, uiScale, mousePos,
-                       DBG_RHYTHM_BTN, uiFont)) {
+            DrawDebugActionBtn(layout.testRhythmBtn, "Test Rhythm", uiFont.font, uiScale, mousePos, {200, 110, 165, 230})) {
             PauseMusicStream(audio.ambience);
             StopSound(audio.lureActive);
             callbacks.onChestChallenge(state.currentLevel, state.keysCollected,
@@ -438,8 +364,7 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
             ResumeMusicStream(audio.ambience);
         }
         if (callbacks.onPenaltyChallenge &&
-            drawButton(layout.testPenaltyBtn, "Test Penalty", smallFont, uiScale, mousePos,
-                       DBG_PENALTY_BTN, uiFont)) {
+            DrawDebugActionBtn(layout.testPenaltyBtn, "Test Penalty", uiFont.font, uiScale, mousePos, {215, 125, 95, 230})) {
             PauseMusicStream(audio.ambience);
             StopSound(audio.lureActive);
             callbacks.onPenaltyChallenge(state.currentLevel, &state.externalWindowClosed);
@@ -448,8 +373,7 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
         lastBottom = layout.testRhythmBtn.y + layout.testRhythmBtn.height;
     }
 
-    if (drawButton(layout.skipLevelBtn, "Skip Level (Win)", smallFont, uiScale, mousePos,
-                   DBG_SKIP_LVL_BTN, uiFont)) {
+    if (DrawDebugActionBtn(layout.skipLevelBtn, "Skip Level (Win)", uiFont.font, uiScale, mousePos, {110, 240, 175, 240})) {
         debugSkipCurrentLevel(state, audio, callbacks);
     }
     lastBottom = layout.skipLevelBtn.y + layout.skipLevelBtn.height;

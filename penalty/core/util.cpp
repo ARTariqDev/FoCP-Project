@@ -1,15 +1,26 @@
 #include "../internal.hpp"
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmissing-field-initializers"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#include "raymath.h"
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace penalty {
 
 float clampf(float v, float lo, float hi) {
-    if (v < lo) return lo;
-    if (v > hi) return hi;
-    return v;
+    return Clamp(v, lo, hi);
 }
 
 float lerpf(float a, float b, float t) {
-    return a + (b - a) * t;
+    return Lerp(a, b, t);
 }
 
 float randf(float lo, float hi) {
@@ -17,7 +28,7 @@ float randf(float lo, float hi) {
 }
 
 Color withAlpha(Color c, float scale) {
-    return Color{ c.r, c.g, c.b, (unsigned char)clampf(c.a * scale, 0.0f, 255.0f) };
+    return ColorAlpha(c, Clamp((c.a / 255.0f) * scale, 0.0f, 1.0f));
 }
 
 // DrawCircleGradient takes a Vector2 from raylib 6 onwards

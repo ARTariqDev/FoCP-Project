@@ -7,7 +7,21 @@
 #include "../maze_section.hpp"
 #include "../../monster/monster.hpp"
 #include "../../ui_fonts.hpp"
+#include "helpers.hpp"
 #include "raylib.h"
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmissing-field-initializers"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#include "raymath.h"
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 #include <string>
 #include <vector>
@@ -207,9 +221,7 @@ struct MazeGameState {
 // =============================================================================
 
 inline float clampf(float val, float low, float high) {
-    if (val < low) return low;
-    if (val > high) return high;
-    return val;
+    return Clamp(val, low, high);
 }
 
 inline float minScaled(float value, float scale, float minimum) {
@@ -242,9 +254,7 @@ inline void drawTile(const Texture2D& tex, int row, int col, Color tint = WHITE,
 
 inline void drawCenteredText(const CleanFont& font, const char* text, int viewW, int y,
                              int fontSize, Color color) {
-    float size = (float)fontSize;
-    Vector2 dimensions = MeasureTextEx(font.font, text, size, 1.0f);
-    DrawTextEx(font.font, text, {(viewW - dimensions.x) * 0.5f, (float)y}, size, 1.0f, color);
+    DrawCenteredTextEx(font.font, text, viewW * 0.5f, (float)y, (float)fontSize, color, 1.0f);
 }
 
 // =============================================================================

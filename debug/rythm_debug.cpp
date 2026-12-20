@@ -17,11 +17,12 @@ void DrawRhythmDebugRadii(float boardX, float boardW, float hitY, Font font,
 }
 
 RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebugStats& stats,
-                                        Font font, int /*screenW*/, int screenH, Vector2 mouse,
+                                        Font font, int screenW, int screenH, Vector2 mouse,
                                         bool allowLevelSelect) {
     RhythmDebugActions actions{};
     if (!dbg.enabled) return actions;
 
+    ScopedGuiScale guiScale(screenW, screenH);
     float s = screenH / 760.0f;
     if (s < 0.80f) s = 0.80f;
     float w = 278.0f * s;
@@ -31,7 +32,7 @@ RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebug
     DrawDebugPanelBox(panel, "RHYTHM DEBUG [Ctrl+Q/F1]", font, s);
 
     float x = panel.x + 12.0f * s;
-    float y = panel.y + 38.0f * s;
+    float y = panel.y + 34.0f * s;
     float step = 19.0f * s;
     float fs = 13.5f * s;
 
@@ -55,43 +56,29 @@ RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebug
 
     if (allowLevelSelect) {
         const char* levelLabels[] = {"L1 15s", "L2 30s", "L3 45s", "L4 60s"};
-        const float levelGap = 4.0f * s;
-        const float levelButtonWidth = (bw - levelGap * 3.0f) / 4.0f;
+        float levelGap = 4.0f * s;
+        float lbw = (bw - levelGap * 3.0f) / 4.0f;
         for (int level = 1; level <= 4; ++level) {
-            const Rectangle levelButton{
-                x + (level - 1) * (levelButtonWidth + levelGap), y,
-                levelButtonWidth, bh
-            };
-            const Color tint = stats.level == level
-                ? Color{110, 240, 175, 235} : Color{135, 145, 140, 190};
-            if (DrawDebugActionBtn(levelButton, levelLabels[level - 1], font, s, mouse, tint)) {
+            Color tint = (stats.level == level) ? Color{110, 240, 175, 235} : Color{135, 145, 140, 190};
+            if (DrawDebugActionBtn({x + (level - 1) * (lbw + levelGap), y, lbw, bh},
+                                   levelLabels[level - 1], font, s, mouse, tint)) {
                 actions.selectedLevel = level;
             }
         }
         y += bh + bgap;
     }
 
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Skip Ritual (Win)", font, s, mouse, {110, 240, 175, 220})) {
-        actions.instantWin = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Skip Ritual (Win)", font, s, mouse, {110, 240, 175, 220})) actions.instantWin = true;
     y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Fail", font, s, mouse, {235, 95, 95, 220})) {
-        actions.instantFail = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Fail", font, s, mouse, {235, 95, 95, 220})) actions.instantFail = true;
     y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Skip +10s", font, s, mouse, {235, 195, 110, 220})) {
-        actions.skipTenSec = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Skip +10s", font, s, mouse, {235, 195, 110, 220})) actions.skipTenSec = true;
     y += bh + bgap;
     if (DrawDebugActionBtn({x, y, bw, bh}, dbg.autoHit ? "Auto-Hit: ON" : "Auto-Hit: OFF",
-                           font, s, mouse, dbg.autoHit ? Color{110, 245, 185, 245} : Color{135, 145, 140, 190})) {
-        dbg.autoHit = !dbg.autoHit;
-    }
+                           font, s, mouse, dbg.autoHit ? Color{110, 245, 185, 245} : Color{135, 145, 140, 190})) dbg.autoHit = !dbg.autoHit;
     y += bh + bgap;
     if (DrawDebugActionBtn({x, y, bw, bh}, dbg.showRadii ? "Hit Radii: ON" : "Hit Radii: OFF",
-                           font, s, mouse, dbg.showRadii ? Color{140, 225, 250, 245} : Color{135, 145, 140, 190})) {
-        dbg.showRadii = !dbg.showRadii;
-    }
+                           font, s, mouse, dbg.showRadii ? Color{140, 225, 250, 245} : Color{135, 145, 140, 190})) dbg.showRadii = !dbg.showRadii;
 
     return actions;
 }

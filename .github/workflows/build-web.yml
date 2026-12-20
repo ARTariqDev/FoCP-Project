@@ -32,7 +32,9 @@ jobs:
       - name: Stage runtime assets
         run: |
           mkdir -p /tmp/web_assets/data
-          [ -f data/dialogues.json ] && cp data/dialogues.json /tmp/web_assets/data/dialogues.json
+          for jf in dialogues.json lore.json levels.json; do
+            [ -f "data/$jf" ] && cp "data/$jf" "/tmp/web_assets/data/$jf"
+          done
           for dir in assets confessor/assets confessor/sounds maze/assets monster/assets penalty/assets penalty/sounds rythm/assests; do
             if [ -d "$dir" ]; then
               mkdir -p "/tmp/web_assets/$(dirname "$dir")"
@@ -46,7 +48,7 @@ jobs:
           em++ -std=c++17 -O2 \
             -DPLATFORM_WEB \
             -I/tmp/raylib/src \
-            -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug -Ithird_party \
+            -I. -Icommon -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug -Ithird_party \
             main.cpp tutorial.cpp \
             maze/resources/assets.cpp maze/world/decor.cpp maze/world/maze.cpp \
             maze/gameplay/physics.cpp maze/loop/section.cpp maze/render/render.cpp \
@@ -61,7 +63,7 @@ jobs:
             penalty/ui/cues.cpp penalty/ui/debug.cpp penalty/ui/hud.cpp \
             penalty/screens/overlays.cpp \
             confessor/lore.cpp confessor/notes_save.cpp confessor/confessor.cpp \
-            debug/rythm_debug.cpp debug/penalty_debug.cpp debug/confessor_debug.cpp \
+            debug/raygui_impl.cpp debug/rythm_debug.cpp debug/penalty_debug.cpp debug/confessor_debug.cpp \
             /tmp/raylib/src/libraylib.a \
             -o web_dist/index.html \
             --shell-file /tmp/raylib/src/shell.html \

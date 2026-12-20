@@ -9,6 +9,7 @@ ConfessorDebugActions DrawConfessorDebugPanel(ConfessorDebugState& dbg, int leve
     ConfessorDebugActions actions{};
     if (!dbg.enabled) return actions;
 
+    ScopedGuiScale guiScale(GetRenderWidth(), screenH);
     float s = screenH / 760.0f;
     if (s < 0.80f) s = 0.80f;
     float w = 282.0f * s;
@@ -18,7 +19,7 @@ ConfessorDebugActions DrawConfessorDebugPanel(ConfessorDebugState& dbg, int leve
     DrawDebugPanelBox(panel, "CONFESSOR DEBUG [Ctrl+Q/F1]", font, s);
 
     float x = panel.x + 12.0f * s;
-    float y = panel.y + 38.0f * s;
+    float y = panel.y + 34.0f * s;
     float step = 19.0f * s;
     float fs = 13.5f * s;
 
@@ -38,26 +39,16 @@ ConfessorDebugActions DrawConfessorDebugPanel(ConfessorDebugState& dbg, int leve
     float bgap = 6.0f * s;
 
     if (DrawDebugActionBtn({x, y, bw, bh}, dbg.highlightCorrect ? "Highlight Ans: ON" : "Highlight Ans: OFF",
-                           font, s, mouse, dbg.highlightCorrect ? Color{110, 245, 185, 245} : Color{135, 145, 140, 190})) {
-        dbg.highlightCorrect = !dbg.highlightCorrect;
-    }
+                           font, s, mouse, dbg.highlightCorrect ? Color{110, 245, 185, 245} : Color{135, 145, 140, 190})) dbg.highlightCorrect = !dbg.highlightCorrect;
     y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Pick Correct Answer", font, s, mouse, {140, 225, 250, 230})) {
-        actions.pickCorrect = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Pick Correct Answer", font, s, mouse, {140, 225, 250, 230})) actions.pickCorrect = true;
     y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Pass (Skip)", font, s, mouse, {110, 240, 175, 220})) {
-        actions.instantPass = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Pass (Skip)", font, s, mouse, {110, 240, 175, 220})) actions.instantPass = true;
     y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Trigger Penalty", font, s, mouse, {235, 95, 95, 220})) {
-        actions.triggerPenalty = true;
-    }
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Trigger Penalty", font, s, mouse, {235, 95, 95, 220})) actions.triggerPenalty = true;
     y += bh + bgap;
     if (DrawDebugActionBtn({x, y, bw, bh}, dbg.unlockAllNotes ? "All Notes: ON" : "All Notes: OFF",
-                           font, s, mouse, dbg.unlockAllNotes ? Color{235, 195, 110, 245} : Color{135, 145, 140, 190})) {
-        dbg.unlockAllNotes = !dbg.unlockAllNotes;
-    }
+                           font, s, mouse, dbg.unlockAllNotes ? Color{235, 195, 110, 245} : Color{135, 145, 140, 190})) dbg.unlockAllNotes = !dbg.unlockAllNotes;
 
     return actions;
 }

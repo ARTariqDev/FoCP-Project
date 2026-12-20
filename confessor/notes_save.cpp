@@ -1,8 +1,8 @@
 #include "notes_save.hpp"
+#include "helpers.hpp"
 #include "json.hpp"
 
 #include <algorithm>
-#include <filesystem>
 #include <fstream>
 
 using namespace std;
@@ -62,8 +62,7 @@ NotesSaveData LoadNotesSave() {
 }
 
 void SaveNotesSave(const NotesSaveData& data) {
-    std::error_code ec;
-    std::filesystem::create_directories("data", ec);
+    EnsureDataDir();
 
     ofstream outFile(NOTES_FILE, ios::trunc);
     if (!outFile.is_open()) return;

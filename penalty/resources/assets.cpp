@@ -1,35 +1,29 @@
 #include "../internal.hpp"
+#include "helpers.hpp"
 
 #include <cstdio>
 #include <cstring>
 
 namespace {
 
-// the game can be started from the repo root or from inside penalty/
-bool findFile(const char* rel, char* out, size_t size) {
-    std::snprintf(out, size, "penalty/%s", rel);
-    if (FileExists(out)) return true;
-    std::snprintf(out, size, "%s", rel);
-    return FileExists(out);
+std::string penaltyAssetPath(const char* rel) {
+    char prefixed[256];
+    std::snprintf(prefixed, sizeof(prefixed), "penalty/%s", rel);
+    std::string found = FindGameFile(prefixed);
+    if (!found.empty()) return found;
+    return FindGameFile(rel);
 }
 
 Texture2D loadTex(const char* rel, bool* ok) {
-    char path[256];
-    *ok = false;
-    if (!findFile(rel, path, sizeof(path))) return Texture2D{};
-
-    Texture2D tex = LoadTexture(path);
-    if (tex.id == 0) return Texture2D{};
-
-    SetTextureFilter(tex, TEXTURE_FILTER_POINT);   // keep the pixel art sharp
-    *ok = true;
+    std::string path = penaltyAssetPath(rel);
+    Texture2D tex = LoadOptionalTexture(path.c_str(), TEXTURE_FILTER_POINT);
+    *ok = (tex.id > 0);
     return tex;
 }
 
 Sound loadSfx(const char* rel) {
-    char path[256];
-    if (!findFile(rel, path, sizeof(path))) return Sound{};
-    return LoadSound(path);
+    std::string path = penaltyAssetPath(rel);
+    return LoadOptionalSound(path.c_str());
 }
 
 void freeSfx(Sound& snd) {

@@ -1,6 +1,7 @@
 #include "confessor/confessor.hpp"
 #include "confessor/lore.hpp"
 #include "confessor/notes_save.hpp"
+#include "helpers.hpp"
 #include "json.hpp"
 #include "maze/highscores.hpp"
 #include "maze/levels.hpp"
@@ -11,8 +12,8 @@
 #include "ui_fonts.hpp"
 #include "raylib.h"
 
+#include <algorithm>
 #include <cmath>
-#include <filesystem>
 #include <fstream>
 #include <string>
 
@@ -41,12 +42,9 @@ const Color COL_DOT = {165, 18, 24, 240};
 const Color COL_NOTICE = {195, 195, 205, 235};
 
 // Function prototypes
-int clampInt(int val, int minVal, int maxVal);
-string findFile(const char* path);
 void saveLevel(int level);
 int loadSavedLevel();
 bool runPenalty(int level, bool* windowClosed);
-void drawCentered(Font font, const char* text, float cx, float y, float size, Color col, float spacing = 1.5f);
 
 int main() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
@@ -68,40 +66,18 @@ int main() {
     CleanFont titleFont = LoadCleanSerifFont(144);
     CleanFont menuFont = LoadCleanSansFont(44);
 
-    Texture2D bloodSplash{};
-    string splashPath = findFile("assets/title_blood_splash.png");
-    if (!splashPath.empty()) {
-        bloodSplash = LoadTexture(splashPath.c_str());
-        if (bloodSplash.id > 0) SetTextureFilter(bloodSplash, TEXTURE_FILTER_POINT);
-    }
+    Texture2D bloodSplash = LoadOptionalTexture("assets/title_blood_splash.png");
 
-    Music ambience{};
-    string ambPath = findFile("assets/sfx/ambience.wav");
-    if (!ambPath.empty()) {
-        ambience = LoadMusicStream(ambPath.c_str());
-        ambience.looping = true;
-        SetMusicVolume(ambience, AMBIENCE_VOL);
-        PlayMusicStream(ambience);
-    }
+    Music ambience = LoadOptionalMusic("assets/sfx/ambience.wav", AMBIENCE_VOL, true);
+    if (ambience.stream.buffer != nullptr) PlayMusicStream(ambience);
 
-    Sound clickSfx{};
-    string clickPath = findFile("assets/sfx/chest_open.wav");
-    if (!clickPath.empty()) {
-        clickSfx = LoadSound(clickPath.c_str());
-        SetSoundVolume(clickSfx, CLICK_VOL);
-    }
-
-    Sound deniedSfx{};
-    string deniedPath = findFile("assets/sfx/door_locked.wav");
-    if (!deniedPath.empty()) {
-        deniedSfx = LoadSound(deniedPath.c_str());
-        SetSoundVolume(deniedSfx, DENIED_VOL);
-    }
+    Sound clickSfx = LoadOptionalSound("assets/sfx/chest_open.wav", CLICK_VOL);
+    Sound deniedSfx = LoadOptionalSound("assets/sfx/door_locked.wav", DENIED_VOL);
 
     // Connect maze events to rhythm, confessor, penalty, tutorial, and data/*.json saves
     MazeCallbacks callbacks{};
     callbacks.onLevelCompleted = [&](int level) {
-        savedLevel = clampInt(level, 1, MAX_LEVELS);
+        savedLevel = std::clamp(level, 1, MAX_LEVELS);
         saveLevel(savedLevel);
     };
     callbacks.onChestChallenge = [&](int level, int chestIndex, bool* windowClosed) {
@@ -343,7 +319,7 @@ int main() {
             if (i == 1) {
                 const char* sub = (savedLevel >= 1) ? TextFormat("Level %d", savedLevel) : "No Save";
                 Color subCol = (savedLevel >= 1) ? COL_SUB : COL_SUB_OFF;
-                drawCentered(menuFont.font, sub, w * 0.5f, ty + sz.y + 2.0f * scale, subSize, subCol, 1.0f);
+                DrawCenteredTextEx(menuFont.font, sub, w * 0.5f, ty + sz.y + 2.0f * scale, subSize, subCol, 1.0f);
             }
 
             if (sel) {
@@ -363,7 +339,7 @@ int main() {
             float ny = menuY + MENU_COUNT * (itemH + itemGap) + 18.0f * scale;
             Color col = COL_NOTICE;
             col.a = (unsigned char)(235 * fade);
-            drawCentered(menuFont.font, notice.c_str(), w * 0.5f, ny, 15.0f * scale, col, 0.8f);
+            DrawCenteredTextEx(menuFont.font, notice.c_str(), w * 0.5f, ny, 15.0f * scale, col, 0.8f);
         }
 
         // Show persistent overall best time (sum of best times across levels)
@@ -371,12 +347,12 @@ int main() {
         float sumBest = SumCompletedBestTimes(highScores, &clearedCount);
         if (highScores.overallBestTime > 0.0f) {
             int s = (int)floorf(highScores.overallBestTime);
-            drawCentered(menuFont.font,
+            DrawCenteredTextEx(menuFont.font,
                          TextFormat("OVERALL BEST (10/10): %02d:%02d", s / 60, s % 60),
                          w * 0.5f, h - 42.0f * scale, 15.0f * scale, {235, 200, 120, 235}, 1.0f);
         } else if (clearedCount > 0) {
             int s = (int)floorf(sumBest);
-            drawCentered(menuFont.font,
+            DrawCenteredTextEx(menuFont.font,
                          TextFormat("BEST SUM (%d/10): %02d:%02d", clearedCount, s / 60, s % 60),
                          w * 0.5f, h - 42.0f * scale, 14.0f * scale, {195, 180, 145, 205}, 1.0f);
         }
@@ -399,23 +375,9 @@ int main() {
     return 0;
 }
 
-int clampInt(int val, int minVal, int maxVal) {
-    if (val < minVal) return minVal;
-    if (val > maxVal) return maxVal;
-    return val;
-}
-
-string findFile(const char* path) {
-    if (FileExists(path)) return path;
-    string parent = string("../") + path;
-    if (FileExists(parent.c_str())) return parent;
-    return "";
-}
-
 void saveLevel(int level) {
-    level = clampInt(level, 0, MAX_LEVELS);
-    std::error_code ec;
-    std::filesystem::create_directories("data", ec);
+    level = std::clamp(level, 0, MAX_LEVELS);
+    EnsureDataDir();
 
     ofstream outFile(SAVE_FILE, ios::trunc);
     if (!outFile.is_open()) return;
@@ -433,7 +395,7 @@ int loadSavedLevel() {
     nlohmann::json j = nlohmann::json::parse(inFile, nullptr, false);
     if (j.is_discarded() || !j.is_object()) return 0;
 
-    return clampInt(j.value("last_completed_level", 0), 0, MAX_LEVELS);
+    return std::clamp(j.value("last_completed_level", 0), 0, MAX_LEVELS);
 }
 
 bool runPenalty(int level, bool* windowClosed) {
@@ -448,7 +410,7 @@ bool runPenalty(int level, bool* windowClosed) {
     LoadPenaltyAssets(&assets);
 
     PenaltyState penalty{};
-    int pLevel = clampInt(level, 1, 6);
+    int pLevel = std::clamp(level, 1, 6);
     InitPenalty(&penalty, pLevel, w, h);
     penalty.attemptCount = 0;
     ResetPenalty(&penalty, pLevel);
@@ -495,9 +457,4 @@ bool runPenalty(int level, bool* windowClosed) {
     CleanupPenalty(&penalty);
     UnloadPenaltyAssets(&assets);
     return survived;
-}
-
-void drawCentered(Font font, const char* text, float cx, float y, float size, Color col, float spacing) {
-    Vector2 sz = MeasureTextEx(font, text, size, spacing);
-    DrawTextEx(font, text, {cx - sz.x * 0.5f, y}, size, spacing, col);
 }

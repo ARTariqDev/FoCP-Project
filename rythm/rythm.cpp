@@ -1,4 +1,5 @@
 #include "rythm.hpp"
+#include "helpers.hpp"
 #include "../debug/debug_ui.hpp"
 #include "../debug/rythm_debug.hpp"
 #include "../ui_fonts.hpp"
@@ -106,14 +107,10 @@ struct TitleDecoration {
 };
 
 std::string ResolveAssetPath(const char* path) {
-    if (FileExists(path)) return path;
-
-    const std::string parentPath = std::string("../") + path;
-    if (FileExists(parentPath.c_str())) return parentPath;
-
+    std::string found = FindGameFile(path);
+    if (!found.empty()) return found;
     const std::string grandparentPath = std::string("../../") + path;
     if (FileExists(grandparentPath.c_str())) return grandparentPath;
-
     return std::string();
 }
 
@@ -123,14 +120,7 @@ Texture2D LoadTextureIfPresent(const char* path, int filter = TEXTURE_FILTER_POI
         TraceLog(LOG_WARNING, "Rhythm asset not found: %s", path);
         return Texture2D{};
     }
-
-    Texture2D texture = LoadTexture(resolved.c_str());
-    if (texture.id == 0) {
-        TraceLog(LOG_WARNING, "Unable to load rhythm asset: %s", resolved.c_str());
-        return Texture2D{};
-    }
-    if (texture.id > 0) SetTextureFilter(texture, filter);
-    return texture;
+    return LoadOptionalTexture(resolved.c_str(), filter);
 }
 
 Sound LoadSoundIfPresent(const char* path) {
@@ -139,7 +129,7 @@ Sound LoadSoundIfPresent(const char* path) {
         TraceLog(LOG_WARNING, "Rhythm sound not found: %s", path);
         return Sound{};
     }
-    return LoadSound(resolved.c_str());
+    return LoadOptionalSound(resolved.c_str());
 }
 
 Music LoadMusicIfPresent(const char* path) {
@@ -148,7 +138,7 @@ Music LoadMusicIfPresent(const char* path) {
         TraceLog(LOG_WARNING, "Rhythm music not found: %s", path);
         return Music{};
     }
-    return LoadMusicStream(resolved.c_str());
+    return LoadOptionalMusic(resolved.c_str());
 }
 
 void PlaySoundIfReady(Sound sound) {
