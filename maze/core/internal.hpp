@@ -180,12 +180,10 @@ struct MazeGameState {
     bool exitGameRequested = false;
     bool externalWindowClosed = false;
 
-    bool lanternEnabled = true;
     float levelFadeTimer = 0.0f;
     bool debugMode = false;
     bool draggingSpeedSlider = false;
     bool snapCamera = true;
-    float userZoom = 1.0f;
 
     std::string bannerText;
     Color bannerColor = BANNER_DEFAULT_COLOR;

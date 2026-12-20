@@ -124,9 +124,6 @@ static void handleGlobalInput(MazeGameState& state, MazeAudio& audio, bool shift
         if (IsKeyPressed(KEY_ZERO)) loadLevel(state, audio, MAX_LEVELS);
     }
 
-    if (IsKeyPressed(KEY_L)) {
-        state.lanternEnabled = !state.lanternEnabled;
-    }
     if (IsKeyPressed(KEY_M)) {
         audio.muted = !audio.muted;
         SetMasterVolume(audio.muted ? 0.0f : 1.0f);
@@ -159,11 +156,6 @@ static void handleGlobalInput(MazeGameState& state, MazeAudio& audio, bool shift
         } else if (state.phase == GamePhase::VICTORY && retryPressed) {
             loadLevel(state, audio, 1);
         }
-    }
-
-    float wheel = GetMouseWheelMove();
-    if (!state.debugMode && state.phase == GamePhase::PLAYING && wheel != 0.0f) {
-        state.userZoom = clampf(state.userZoom + wheel * ZOOM_STEP, ZOOM_MIN, ZOOM_MAX);
     }
 }
 
@@ -311,8 +303,7 @@ static ViewBounds updateCamera(MazeGameState& state, const DebugLayout& dbg,
         state.snapCamera = false;
     } else {
         state.camera.offset = {viewW * 0.5f, viewH * 0.5f};
-        float baseZoom = (float)viewH / (TILE_SIZE * VISIBLE_TILES_VERTICAL);
-        float zoom = baseZoom * state.userZoom;
+        float zoom = (float)viewH / (TILE_SIZE * VISIBLE_TILES_VERTICAL);
         state.camera.zoom = (zoom > CAMERA_MIN_ZOOM) ? zoom : CAMERA_MIN_ZOOM;
 
         float halfW = (viewW * 0.5f) / state.camera.zoom;

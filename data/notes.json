@@ -4,8 +4,8 @@
     "L1_N2",
     "L1_N3"
   ],
-  "confessed_levels": [
+  "confessed_levels": [],
+  "penalty_revealed_levels": [
     1
-  ],
-  "penalty_revealed_levels": []
+  ]
 }

@@ -206,7 +206,7 @@ void drawMonsterSprite(const Monster& monster, int level, const MazeTextures& te
 
 void drawLanternOverlay(const MazeGameState& state, const MazeTextures& textures,
                         int viewW, int viewH, float uiScale, float timeSec) {
-    if (!state.lanternEnabled || state.debugMode || state.phase != GamePhase::PLAYING) {
+    if (state.debugMode || state.phase != GamePhase::PLAYING) {
         return;
     }
 

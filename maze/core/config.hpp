@@ -54,9 +54,6 @@ const float MONSTER_DRAW_SCALE = 0.96f;
 
 // Camera
 const float VISIBLE_TILES_VERTICAL = 9.5f;
-const float ZOOM_STEP = 0.12f;
-const float ZOOM_MIN = 0.55f;
-const float ZOOM_MAX = 2.2f;
 const float CAMERA_MIN_ZOOM = 0.35f;
 const float CAMERA_SMOOTHING = 9.0f;
 const float MAX_FRAME_DT = 0.05f;

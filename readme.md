@@ -131,7 +131,7 @@ The Stalker evaluates its 4 primary states every frame in strict priority order:
   - **`maze/world/decor.cpp`:** Procedurally places and draws torches, chains, cobwebs, blood stains, bones, puddles, and floor cracks.
   - **`maze/resources/assets.cpp`:** Loads and unloads maze sprites, all 5 Stalker transformation sheets/jumpscares, sounds, ambience, and the procedural lantern darkness mask, plus stereo-panned footsteps.
   - **`maze/gameplay/physics.cpp`:** Handles tile-edge collision with corner sliding (`moveAndCollide()`), stamina/exhaustion, walk/run animation, chest note unlocking, and Confessor exit triggers.
-  - **`maze/render/render.cpp`:** Draws maze tiles, active lures, player/stage-matched monster sprites, the lantern darkness overlay, jumpscares, and end-of-level screens (with `Time`, `Best`, and `NEW BEST!`).
+  - **`maze/render/render.cpp`:** Draws maze tiles, active lures, player/stage-matched monster sprites, the lantern darkness overlay, jumpscares, and end-of-level screens.
   - **`maze/ui/hud.cpp` & `maze/ui/debug.cpp`:** Draws the sharp pixel-boxed HUD, status banners, Pause Menu, and `Ctrl+Q` Debug Mode sidebar/overlays.
   - **`maze/loop/section.cpp`:** Runs `RunMazeSection()` for the main maze gameplay loop, level fade-ins, camera tracking, and lures.
 - **`monster/monster.hpp` & `monster/monster.cpp`:** Implements `computeBfsPath()` for shortest-path grid navigation, `canDetectPlayer()` for the 130-degree vision cone plus close/sprint hearing checks, and `update()` for the priority state machine and directional walk animation.
