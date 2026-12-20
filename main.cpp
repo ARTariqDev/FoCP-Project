@@ -1,3 +1,8 @@
+#include "confessor/confessor.hpp"
+#include "confessor/lore.hpp"
+#include "confessor/notes_save.hpp"
+#include "helpers.hpp"
+#include "json.hpp"
 #include "maze/levels.hpp"
 #include "maze/maze_section.hpp"
 #include "penalty/penalty.hpp"
@@ -7,435 +12,431 @@
 #include "raylib.h"
 
 #include <algorithm>
-#include <array>
-#include <cctype>
 #include <cmath>
 #include <fstream>
-#include <sstream>
 #include <string>
 
-namespace {
+using namespace std;
 
-constexpr const char* SAVE_FILE_PATH = "level.json";
+// Easy-to-edit menu settings
+const char* SAVE_FILE = "data/level.json";
+const char* GAME_TITLE = "RYTHM HELL";
+const int MENU_COUNT = 4; // 0 = New Game, 1 = Load Game, 2 = Tutorial, 3 = Exit
+const char* MENU_LABELS[MENU_COUNT] = {"NEW GAME", "LOAD GAME", "TUTORIAL", "EXIT"};
 
-struct SaveProgress {
-    int lastCompletedLevel = 0; // 0 means no level completed yet
-};
+const int WIN_W = 1280;
+const int WIN_H = 720;
+const int TARGET_FPS = 60;
+const float AMBIENCE_VOL = 0.32f;
+const float CLICK_VOL = 0.45f;
+const float DENIED_VOL = 0.55f;
 
-void WriteSaveFile(int lastCompletedLevel) {
-    int clamped = std::clamp(lastCompletedLevel, 0, MAX_LEVELS);
-    std::ofstream out(SAVE_FILE_PATH, std::ios::trunc);
-    if (!out.is_open()) {
-        TraceLog(LOG_WARNING, "Failed to write %s", SAVE_FILE_PATH);
-        return;
-    }
-    out << "{\n"
-        << "  \"last_completed_level\": " << clamped << "\n"
-        << "}\n";
-}
+const Color COL_DIM = {155, 155, 165, 255};
+const Color COL_DISABLED = {95, 95, 105, 255};
+const Color COL_DISABLED_SEL = {175, 175, 185, 255};
+const Color COL_SUB = {185, 185, 195, 215};
+const Color COL_SUB_OFF = {95, 95, 105, 185};
+const Color COL_LINE = {230, 230, 236, 220};
+const Color COL_DOT = {165, 18, 24, 240};
+const Color COL_NOTICE = {195, 195, 205, 235};
 
-SaveProgress ReadSaveFile() {
-    SaveProgress progress{};
-    std::ifstream in(SAVE_FILE_PATH);
-    if (!in.is_open()) {
-        WriteSaveFile(0);
-        return progress;
-    }
-
-    std::ostringstream ss;
-    ss << in.rdbuf();
-    std::string content = ss.str();
-
-    const std::string key = "\"last_completed_level\"";
-    size_t keyPos = content.find(key);
-    if (keyPos == std::string::npos) return progress;
-
-    size_t colonPos = content.find(':', keyPos + key.size());
-    if (colonPos == std::string::npos) return progress;
-
-    size_t i = colonPos + 1;
-    while (i < content.size() && std::isspace(static_cast<unsigned char>(content[i]))) ++i;
-
-    int value = 0;
-    bool foundDigits = false;
-    while (i < content.size() && std::isdigit(static_cast<unsigned char>(content[i]))) {
-        value = value * 10 + (content[i] - '0');
-        foundDigits = true;
-        ++i;
-    }
-
-    if (foundDigits) {
-        progress.lastCompletedLevel = std::clamp(value, 0, MAX_LEVELS);
-    }
-    return progress;
-}
-
-void ResetSaveFile() {
-    WriteSaveFile(0);
-}
-
-std::string ResolvePath(const char* path) {
-    if (FileExists(path)) return path;
-    std::string parent = std::string("../") + path;
-    if (FileExists(parent.c_str())) return parent;
-    return "";
-}
-
-Texture2D LoadTexIfExists(const char* path, int filter = TEXTURE_FILTER_BILINEAR) {
-    std::string resolved = ResolvePath(path);
-    if (resolved.empty()) return Texture2D{};
-    Texture2D tex = LoadTexture(resolved.c_str());
-    if (tex.id > 0) SetTextureFilter(tex, filter);
-    return tex;
-}
-
-Sound LoadSfxIfExists(const char* path) {
-    std::string resolved = ResolvePath(path);
-    if (resolved.empty()) return Sound{};
-    return LoadSound(resolved.c_str());
-}
-
-void DrawTextCentered(Font font, const char* text, float cx, float y, float fontSize, Color tint, float spacing = 1.5f) {
-    Vector2 sz = MeasureTextEx(font, text, fontSize, spacing);
-    DrawTextEx(font, text, {cx - sz.x * 0.5f, y}, fontSize, spacing, tint);
-}
-
-// Runs the Night Watch Penalty section inside the shared Raylib window & audio device.
-bool RunPenaltySection(int level, bool* outWindowClosed) {
-    if (outWindowClosed) *outWindowClosed = false;
-
-    int viewW = std::max(640, GetRenderWidth());
-    int viewH = std::max(480, GetRenderHeight());
-
-    PenaltyAssets assets{};
-    LoadPenaltyAssets(&assets);
-
-    PenaltyState penalty{};
-    int penaltyLevel = std::max(1, level);
-    InitPenalty(&penalty, penaltyLevel, viewW, viewH);
-    penalty.attemptCount = 0;
-    ResetPenalty(&penalty, penaltyLevel);
-
-    bool survived = false;
-    bool finished = false;
-
-    while (!WindowShouldClose() && !finished) {
-        int curW = GetRenderWidth();
-        int curH = GetRenderHeight();
-        if (curW > 0 && curH > 0 && (curW != penalty.screenWidth || curH != penalty.screenHeight)) {
-            if (penalty.lightMaskLoaded) {
-                UnloadRenderTexture(penalty.lightMask);
-            }
-            penalty.screenWidth = curW;
-            penalty.screenHeight = curH;
-            penalty.lightMask = LoadRenderTexture(curW, curH);
-            penalty.lightMaskLoaded = (penalty.lightMask.id != 0);
-        }
-
-        float dt = std::min(GetFrameTime(), 0.05f);
-        PenaltyOutcome outcome = UpdatePenalty(&penalty, &assets, dt);
-        if (outcome == PENALTY_SURVIVED) {
-            survived = true;
-            finished = true;
-        } else if (outcome == PENALTY_EXIT_TO_MENU) {
-            survived = false;
-            finished = true;
-        }
-
-        RenderPenaltyLightMask(&penalty);
-
-        BeginDrawing();
-        DrawPenalty(&penalty, &assets);
-        EndDrawing();
-    }
-
-    if (WindowShouldClose() && outWindowClosed) {
-        *outWindowClosed = true;
-    }
-
-    CleanupPenalty(&penalty);
-    UnloadPenaltyAssets(&assets);
-    return survived;
-}
-
-} // namespace
+// Function prototypes
+void saveLevel(int level);
+int loadSavedLevel();
+bool runPenalty(int level, bool* windowClosed);
 
 int main() {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-    InitWindow(1280, 720, "Rythm Hell");
+    InitWindow(WIN_W, WIN_H, "Rythm Hell");
     SetWindowMinSize(800, 520);
     MaximizeWindow();
     SetExitKey(KEY_NULL);
-    SetTargetFPS(60);
-
+    SetTargetFPS(TARGET_FPS);
     InitAudioDevice();
 
-    SaveProgress save = ReadSaveFile();
+    int savedLevel = loadSavedLevel();
+    NotesSaveData notesSave = LoadNotesSave();
 
-    // Clean, non-pixel serif & sans fonts + realistic translucent blood splash overlay.
-    CleanFont serifFont = LoadCleanSerifFont(144);
-    CleanFont sansFont  = LoadCleanSansFont(44);
-    Texture2D bloodSplashTex = LoadTexIfExists("assets/title_blood_splash.png", TEXTURE_FILTER_BILINEAR);
+    // Per-run tutorial flags (reset on EVERY New Game, never saved to disk)
+    bool showRhythmTutorial = false;
+    bool showPenaltyTutorial = false;
 
-    Music menuAmbience{};
-    std::string ambPath = ResolvePath("assets/sfx/ambience.wav");
-    if (!ambPath.empty()) {
-        menuAmbience = LoadMusicStream(ambPath.c_str());
-        menuAmbience.looping = true;
-        SetMusicVolume(menuAmbience, 0.32f);
-        PlayMusicStream(menuAmbience);
-    }
+    CleanFont titleFont = LoadCleanSerifFont(144);
+    CleanFont menuFont = LoadCleanSansFont(44);
 
-    Sound clickSfx  = LoadSfxIfExists("assets/sfx/chest_open.wav");
-    if (clickSfx.frameCount > 0) SetSoundVolume(clickSfx, 0.45f);
-    Sound deniedSfx = LoadSfxIfExists("assets/sfx/door_locked.wav");
-    if (deniedSfx.frameCount > 0) SetSoundVolume(deniedSfx, 0.55f);
+    Texture2D bloodSplash = LoadOptionalTexture("assets/title_blood_splash.png");
 
-    // Unified callbacks connecting Maze -> Rhythm -> Penalty + Tutorial + level.json auto-save.
-    MazeCallbacks gameCallbacks{};
-    gameCallbacks.onLevelCompleted = [&](int completedLevel) {
-        save.lastCompletedLevel = std::clamp(completedLevel, 1, MAX_LEVELS);
-        WriteSaveFile(save.lastCompletedLevel);
+    Music ambience = LoadOptionalMusic("assets/sfx/ambience.wav", AMBIENCE_VOL, true);
+    if (ambience.stream.buffer != nullptr) PlayMusicStream(ambience);
+
+    Sound clickSfx = LoadOptionalSound("assets/sfx/chest_open.wav", CLICK_VOL);
+    Sound deniedSfx = LoadOptionalSound("assets/sfx/door_locked.wav", DENIED_VOL);
+
+    // Connect maze events to rhythm, confessor, penalty, tutorial, and data/*.json saves
+    MazeCallbacks callbacks{};
+    callbacks.onLevelCompleted = [&](int level) {
+        savedLevel = std::clamp(level, 1, MAX_LEVELS);
+        saveLevel(savedLevel);
     };
-    gameCallbacks.onChestChallenge = [&](int level, bool* outWindowClosed) -> bool {
-        RhythmOutcome outcome = RunRhythmSection(level, false);
+    callbacks.onChestChallenge = [&](int level, int chestIndex, bool* windowClosed) {
+        if (showRhythmTutorial) {
+            showRhythmTutorial = false;
+            if (!RunSectionTutorial(TutorialSection::RHYTHM)) {
+                if (windowClosed) *windowClosed = true;
+                return false;
+            }
+        }
+        const int chestCount = getLevelConfig(level).chestCount;
+        const int rhythmLevel = getRhythmLevelForChest(chestCount, chestIndex);
+        RhythmOutcome outcome = RunRhythmSection(rhythmLevel, false);
         if (outcome == RhythmOutcome::WINDOW_CLOSED) {
-            if (outWindowClosed) *outWindowClosed = true;
+            if (windowClosed) *windowClosed = true;
             return false;
         }
         return outcome == RhythmOutcome::WIN;
     };
-    gameCallbacks.onPenaltyChallenge = [&](int level, bool* outWindowClosed) -> bool {
-        return RunPenaltySection(level, outWindowClosed);
+    callbacks.onChestOpened = [&](int level, int chestIndex) {
+        vector<LoreNote> chestNotes = GetNotesForChest(level, chestIndex);
+        for (const LoreNote& note : chestNotes) {
+            notesSave.addNote(note.id);
+        }
+        SaveNotesSave(notesSave);
     };
-    gameCallbacks.onOpenTutorial = [&]() -> bool {
+    callbacks.onConfessorChallenge = [&](int level, bool* windowClosed) {
+        ConfessorOutcome result = RunConfessorSection(level, notesSave);
+        if (result == ConfessorOutcome::WINDOW_CLOSED) {
+            if (windowClosed) *windowClosed = true;
+            return false;
+        }
+        if (result == ConfessorOutcome::PASSED) {
+            notesSave.markConfessed(level);
+            SaveNotesSave(notesSave);
+            return true;
+        }
+
+        // Wrong answer -> Penalty tutorial (first time on New Game) -> Night Watch Penalty -> Revelation
+        if (showPenaltyTutorial) {
+            showPenaltyTutorial = false;
+            if (!RunSectionTutorial(TutorialSection::PENALTY)) {
+                if (windowClosed) *windowClosed = true;
+                return false;
+            }
+        }
+        bool survived = runPenalty(level, windowClosed);
+        if (windowClosed && *windowClosed) return false;
+        if (!survived) return false;
+
+        if (!RunRevelationScreen(level, notesSave)) {
+            if (windowClosed) *windowClosed = true;
+            return false;
+        }
+        notesSave.markPenaltyRevealed(level);
+        SaveNotesSave(notesSave);
+        return true;
+    };
+    callbacks.onPenaltyChallenge = [&](int level, bool* windowClosed) {
+        if (showPenaltyTutorial) {
+            showPenaltyTutorial = false;
+            if (!RunSectionTutorial(TutorialSection::PENALTY)) {
+                if (windowClosed) *windowClosed = true;
+                return false;
+            }
+        }
+        return runPenalty(level, windowClosed);
+    };
+    callbacks.onOpenTutorial = [&]() {
         return RunTutorialScreen();
     };
 
-    constexpr int MENU_COUNT = 4; // 0=NEW GAME, 1=LOAD GAME, 2=TUTORIAL, 3=EXIT
-    int selectedIndex = 0;
-    std::string statusNotice;
-    float statusNoticeTimer = 0.0f;
-    bool quitApp = false;
+    int selected = 0;
+    string notice;
+    float noticeTimer = 0.0f;
+    float menuFadeIn = 1.0f;
+    bool quit = false;
 
-    auto launchGame = [&](int startLevel) {
-        if (menuAmbience.stream.buffer != nullptr) {
-            PauseMusicStream(menuAmbience);
+    while (!WindowShouldClose() && !quit) {
+        float dt = GetFrameTime();
+        if (dt > 0.05f) dt = 0.05f;
+
+        if (ambience.stream.buffer != nullptr) UpdateMusicStream(ambience);
+        if (noticeTimer > 0.0f) {
+            noticeTimer -= dt;
+            if (noticeTimer < 0.0f) noticeTimer = 0.0f;
+        }
+        if (menuFadeIn > 0.0f) {
+            menuFadeIn -= dt * 1.6f;
+            if (menuFadeIn < 0.0f) menuFadeIn = 0.0f;
         }
 
-        MazeSessionExit exitReason = RunMazeSection(startLevel, gameCallbacks);
-        save = ReadSaveFile();
+        int w = GetRenderWidth();
+        int h = GetRenderHeight();
+        float scale = h / 860.0f;
+        if (scale < 0.82f) scale = 0.82f;
+        float pixelStep = roundf(scale);
+        if (pixelStep < 1.0f) pixelStep = 1.0f;
+        pixelStep *= 2.0f;
+        auto snapToPixelGrid = [pixelStep](float value) {
+            return roundf(value / pixelStep) * pixelStep;
+        };
 
-        if (exitReason == MazeSessionExit::WINDOW_CLOSED || exitReason == MazeSessionExit::EXIT_GAME) {
-            quitApp = true;
-        } else if (menuAmbience.stream.buffer != nullptr) {
-            ResumeMusicStream(menuAmbience);
-        }
-    };
-
-    while (!WindowShouldClose() && !quitApp) {
-        float dt = std::min(GetFrameTime(), 0.05f);
-        if (menuAmbience.stream.buffer != nullptr) {
-            UpdateMusicStream(menuAmbience);
-        }
-        if (statusNoticeTimer > 0.0f) {
-            statusNoticeTimer = std::max(0.0f, statusNoticeTimer - dt);
-        }
-
-        int viewW = GetRenderWidth();
-        int viewH = GetRenderHeight();
-        float uiScale = std::max(0.82f, static_cast<float>(viewH) / 860.0f);
-
-        Vector2 mousePos = GetMousePosition();
+        Vector2 mouse = GetMousePosition();
         if (GetScreenWidth() > 0 && GetScreenHeight() > 0) {
-            mousePos.x *= static_cast<float>(viewW) / static_cast<float>(GetScreenWidth());
-            mousePos.y *= static_cast<float>(viewH) / static_cast<float>(GetScreenHeight());
+            mouse.x *= (float)w / GetScreenWidth();
+            mouse.y *= (float)h / GetScreenHeight();
         }
 
-        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) {
-            selectedIndex = (selectedIndex + MENU_COUNT - 1) % MENU_COUNT;
-        }
-        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) {
-            selectedIndex = (selectedIndex + 1) % MENU_COUNT;
-        }
+        if (IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W)) selected = (selected + MENU_COUNT - 1) % MENU_COUNT;
+        if (IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S)) selected = (selected + 1) % MENU_COUNT;
         if (IsKeyPressed(KEY_ESCAPE)) {
-            quitApp = true;
+            quit = true;
             continue;
         }
 
-        // Menu geometry (stark, centered under the title).
-        float titleSize = std::min(static_cast<float>(viewW) * 0.095f, 112.0f * uiScale);
-        float titleY = viewH * 0.25f;
+        float titleSize = w * 0.095f;
+        if (titleSize > 112.0f * scale) titleSize = 112.0f * scale;
+        float titleY = snapToPixelGrid(h * 0.25f);
 
-        float itemW = 340.0f * uiScale;
-        float itemH = 58.0f * uiScale;
-        float itemGap = 8.0f * uiScale;
-        float menuTopY = viewH * 0.54f;
+        float itemW = snapToPixelGrid(340.0f * scale);
+        float itemH = snapToPixelGrid(58.0f * scale);
+        float itemGap = snapToPixelGrid(8.0f * scale);
+        float menuY = snapToPixelGrid(h * 0.54f);
 
-        std::array<Rectangle, MENU_COUNT> itemRects{};
-        int hoveredIndex = -1;
-        for (int i = 0; i < MENU_COUNT; ++i) {
-            itemRects[i] = {
-                (static_cast<float>(viewW) - itemW) * 0.5f,
-                menuTopY + i * (itemH + itemGap),
+        Rectangle rects[MENU_COUNT];
+        int hovered = -1;
+        for (int i = 0; i < MENU_COUNT; i++) {
+            rects[i] = {
+                snapToPixelGrid((w - itemW) * 0.5f),
+                snapToPixelGrid(menuY + i * (itemH + itemGap)),
                 itemW,
                 itemH
             };
-            if (CheckCollisionPointRec(mousePos, itemRects[i])) {
-                hoveredIndex = i;
-                selectedIndex = i;
+            if (CheckCollisionPointRec(mouse, rects[i])) {
+                hovered = i;
+                selected = i;
             }
         }
 
-        int triggered = -1;
-        if (hoveredIndex >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            triggered = hoveredIndex;
-        } else if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) {
-            triggered = selectedIndex;
-        }
+        int picked = -1;
+        if (hovered >= 0 && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) picked = hovered;
+        else if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE)) picked = selected;
 
-        if (triggered == 0) {
-            // NEW GAME: reset level.json, display the visual tutorial first, then start Level 1.
-            if (clickSfx.frameCount > 0) PlaySound(clickSfx);
-            ResetSaveFile();
-            save.lastCompletedLevel = 0;
-            if (!RunTutorialScreen(true)) {
-                quitApp = true;
-                continue;
-            }
-            launchGame(1);
-            continue;
-        } else if (triggered == 1) {
-            // LOAD GAME: automatically load the most recently completed level from level.json.
-            save = ReadSaveFile();
-            if (save.lastCompletedLevel >= 1) {
+        if (picked == 0 || picked == 1) {
+            int startLevel = 1;
+            bool canStart = true;
+
+            if (picked == 0) {
                 if (clickSfx.frameCount > 0) PlaySound(clickSfx);
-                launchGame(save.lastCompletedLevel);
-                continue;
+                saveLevel(0);
+                savedLevel = 0;
+                ResetNotesSave();
+                notesSave = LoadNotesSave();
+
+                // Always show the prologue + per-section tutorials on every New Game
+                showRhythmTutorial = true;
+                showPenaltyTutorial = true;
+                if (ambience.stream.buffer != nullptr) PauseMusicStream(ambience);
+                if (!RunConfessorPrologue() || !RunSectionTutorial(TutorialSection::MAZE)) {
+                    quit = true;
+                    continue;
+                }
             } else {
-                if (deniedSfx.frameCount > 0) PlaySound(deniedSfx);
-                statusNotice = "No saved level in level.json yet — start a New Game first.";
-                statusNoticeTimer = 3.0f;
+                savedLevel = loadSavedLevel();
+                notesSave = LoadNotesSave();
+                showRhythmTutorial = false;
+                showPenaltyTutorial = false;
+                if (savedLevel >= 1) {
+                    if (clickSfx.frameCount > 0) PlaySound(clickSfx);
+                    startLevel = savedLevel;
+                } else {
+                    if (deniedSfx.frameCount > 0) PlaySound(deniedSfx);
+                    notice = "No saved level in data/level.json yet - start a New Game first.";
+                    noticeTimer = 3.0f;
+                    canStart = false;
+                }
             }
-        } else if (triggered == 2) {
-            // TUTORIAL: launch visual sprite-based tutorial screen.
-            if (!RunTutorialScreen()) {
-                quitApp = true;
+
+            if (canStart) {
+                if (ambience.stream.buffer != nullptr) PauseMusicStream(ambience);
+                MazeSessionExit exitReason = RunMazeSection(startLevel, callbacks);
+                savedLevel = loadSavedLevel();
+
+                if (exitReason == MazeSessionExit::WINDOW_CLOSED || exitReason == MazeSessionExit::EXIT_GAME) {
+                    quit = true;
+                } else if (ambience.stream.buffer != nullptr) {
+                    ResumeMusicStream(ambience);
+                }
+                menuFadeIn = 1.0f;
+                continue;
             }
+        } else if (picked == 2) {
+            if (!RunTutorialScreen()) quit = true;
             continue;
-        } else if (triggered == 3) {
-            // EXIT: cleanly quit the game.
-            quitApp = true;
+        } else if (picked == 3) {
+            quit = true;
             continue;
         }
 
-        // =====================================================================
-        // RENDER: Pure Pitch-Black Background + Crisp White Title + Blood Splash
-        // =====================================================================
         BeginDrawing();
         ClearBackground(BLACK);
 
-        // Front & center crisp non-pixel white title.
-        const char* titleText = "RYTHM HELL";
-        Vector2 titleSz = MeasureTextEx(serifFont.font, titleText, titleSize, 4.0f);
-        float titleX = (static_cast<float>(viewW) - titleSz.x) * 0.5f;
-        DrawTextEx(serifFont.font, titleText, {titleX, titleY}, titleSize, 4.0f, Color{246, 246, 248, 255});
+        Vector2 titleSz = MeasureTextEx(titleFont.font, GAME_TITLE, titleSize, 4.0f);
+        float titleX = snapToPixelGrid((w - titleSz.x) * 0.5f);
+        DrawTextEx(titleFont.font, GAME_TITLE, {titleX, titleY}, titleSize, 4.0f, {246, 246, 248, 255});
 
-        // Translucent organic crimson blood splash layered directly over the white letters.
-        if (bloodSplashTex.id > 0) {
+        if (bloodSplash.id > 0) {
             float splashW = titleSz.x * 1.18f;
-            float splashH = splashW * (static_cast<float>(bloodSplashTex.height) / static_cast<float>(bloodSplashTex.width));
-            Rectangle sSrc{0, 0, static_cast<float>(bloodSplashTex.width), static_cast<float>(bloodSplashTex.height)};
-            Rectangle sDst{
-                static_cast<float>(viewW) * 0.5f - splashW * 0.5f,
-                titleY + titleSz.y * 0.52f - splashH * 0.46f,
-                splashW,
-                splashH
-            };
-            DrawTexturePro(bloodSplashTex, sSrc, sDst, {0, 0}, 0.0f, WHITE);
+            float splashH = splashW * ((float)bloodSplash.height / bloodSplash.width);
+            Rectangle src = {0, 0, (float)bloodSplash.width, (float)bloodSplash.height};
+            Rectangle dst = {w * 0.5f - splashW * 0.5f, titleY + titleSz.y * 0.52f - splashH * 0.46f, splashW, splashH};
+            DrawTexturePro(bloodSplash, src, dst, {0, 0}, 0.0f, WHITE);
         }
 
-        // Minimalist monochrome menu options (NO red boxes!).
-        const std::array<const char*, MENU_COUNT> labels = {
-            "NEW GAME",
-            "LOAD GAME",
-            "TUTORIAL",
-            "EXIT"
-        };
+        float fontSize = 26.0f * scale;
+        float subSize = 13.5f * scale;
 
-        float itemFontSize = 26.0f * uiScale;
-        float subFontSize  = 13.5f * uiScale;
+        for (int i = 0; i < MENU_COUNT; i++) {
+            bool sel = (selected == i);
+            bool disabled = (i == 1 && savedLevel <= 0);
 
-        for (int i = 0; i < MENU_COUNT; ++i) {
-            bool sel = (selectedIndex == i);
-            bool isDisabledLoad = (i == 1 && save.lastCompletedLevel <= 0);
+            drawPixelBox(rects[i],
+                         sel ? Color{34, 8, 14, 235} : Color{8, 8, 12, 210},
+                         sel ? Color{165, 18, 24, 255} : Color{82, 45, 54, 220},
+                         pixelStep);
 
-            Color textCol = sel
-                ? (isDisabledLoad ? Color{175, 175, 185, 255} : WHITE)
-                : (isDisabledLoad ? Color{95, 95, 105, 255} : Color{155, 155, 165, 255});
+            Color col = sel
+                ? (disabled ? COL_DISABLED_SEL : WHITE)
+                : (disabled ? COL_DISABLED : COL_DIM);
 
-            Vector2 m = MeasureTextEx(sansFont.font, labels[i], itemFontSize, 2.0f);
-            float tx = (static_cast<float>(viewW) - m.x) * 0.5f;
-            float ty = itemRects[i].y + (i == 1 ? 6.0f * uiScale : (itemRects[i].height - m.y) * 0.5f);
+            Vector2 sz = MeasureTextEx(menuFont.font, MENU_LABELS[i], fontSize, 2.0f);
+            float tx = snapToPixelGrid((w - sz.x) * 0.5f);
+            float ty = snapToPixelGrid(rects[i].y + (i == 1 ? 6.0f * scale : (rects[i].height - sz.y) * 0.5f));
 
-            DrawTextEx(sansFont.font, labels[i], {tx, ty}, itemFontSize, 2.0f, textCol);
+            DrawTextEx(menuFont.font, MENU_LABELS[i], {tx, ty}, fontSize, 2.0f, col);
 
-            // Subtle progress indicator right beneath LOAD GAME.
             if (i == 1) {
-                const char* sub = (save.lastCompletedLevel >= 1)
-                    ? TextFormat("Level %d", save.lastCompletedLevel)
-                    : "No Save";
-                DrawTextCentered(
-                    sansFont.font, sub, static_cast<float>(viewW) * 0.5f,
-                    ty + m.y + 2.0f * uiScale, subFontSize,
-                    save.lastCompletedLevel >= 1 ? Color{185, 185, 195, 215} : Color{95, 95, 105, 185},
-                    1.0f
-                );
+                const char* sub = (savedLevel >= 1) ? TextFormat("Level %d", savedLevel) : "No Save";
+                Color subCol = (savedLevel >= 1) ? COL_SUB : COL_SUB_OFF;
+                DrawCenteredTextEx(menuFont.font, sub, w * 0.5f, ty + sz.y + 2.0f * scale, subSize, subCol, 1.0f);
             }
 
-            // Clean understated white underline + tiny blood-drop dot for active selection.
             if (sel) {
-                float underlineY = (i == 1) ? (ty + m.y + 20.0f * uiScale) : (ty + m.y + 5.0f * uiScale);
-                DrawLineEx(
-                    {tx - 12.0f * uiScale, underlineY},
-                    {tx + m.x + 12.0f * uiScale, underlineY},
-                    1.5f * uiScale,
-                    Color{230, 230, 236, 220}
-                );
-                DrawCircle(
-                    static_cast<int>(tx - 24.0f * uiScale),
-                    static_cast<int>(ty + m.y * 0.5f),
-                    3.8f * uiScale,
-                    Color{165, 18, 24, 240}
-                );
+                float lineY = snapToPixelGrid((i == 1) ? (ty + sz.y + 20.0f * scale) : (ty + sz.y + 5.0f * scale));
+                DrawRectangle((int)snapToPixelGrid(tx - 12.0f * scale), (int)lineY,
+                              (int)snapToPixelGrid(sz.x + 24.0f * scale), (int)pixelStep, COL_LINE);
+                float dotSize = pixelStep * 2.0f;
+                DrawRectangle((int)snapToPixelGrid(tx - 24.0f * scale),
+                              (int)snapToPixelGrid(ty + sz.y * 0.5f - dotSize * 0.5f),
+                              (int)dotSize, (int)dotSize, COL_DOT);
             }
         }
 
-        // Subtle status notice if clicking Load Game with no save.
-        if (statusNoticeTimer > 0.0f && !statusNotice.empty()) {
-            float fade = std::min(1.0f, statusNoticeTimer / 0.6f);
-            DrawTextCentered(
-                sansFont.font, statusNotice.c_str(), static_cast<float>(viewW) * 0.5f,
-                menuTopY + MENU_COUNT * (itemH + itemGap) + 18.0f * uiScale,
-                15.0f * uiScale,
-                Color{195, 195, 205, static_cast<unsigned char>(235 * fade)},
-                0.8f
-            );
+        if (noticeTimer > 0.0f && !notice.empty()) {
+            float fade = noticeTimer / 0.6f;
+            if (fade > 1.0f) fade = 1.0f;
+            float ny = menuY + MENU_COUNT * (itemH + itemGap) + 18.0f * scale;
+            Color col = COL_NOTICE;
+            col.a = (unsigned char)(235 * fade);
+            DrawCenteredTextEx(menuFont.font, notice.c_str(), w * 0.5f, ny, 15.0f * scale, col, 0.8f);
         }
 
+        drawFadeOverlay(w, h, menuFadeIn);
         EndDrawing();
     }
 
-    if (bloodSplashTex.id > 0) UnloadTexture(bloodSplashTex);
-    serifFont.unload();
-    sansFont.unload();
-    if (menuAmbience.stream.buffer != nullptr) {
-        StopMusicStream(menuAmbience);
-        UnloadMusicStream(menuAmbience);
+    if (bloodSplash.id > 0) UnloadTexture(bloodSplash);
+    titleFont.unload();
+    menuFont.unload();
+    if (ambience.stream.buffer != nullptr) {
+        StopMusicStream(ambience);
+        UnloadMusicStream(ambience);
     }
     if (clickSfx.frameCount > 0) UnloadSound(clickSfx);
     if (deniedSfx.frameCount > 0) UnloadSound(deniedSfx);
     CloseAudioDevice();
     CloseWindow();
     return 0;
+}
+
+void saveLevel(int level) {
+    level = std::clamp(level, 0, MAX_LEVELS);
+    EnsureDataDir();
+
+    ofstream outFile(SAVE_FILE, ios::trunc);
+    if (!outFile.is_open()) return;
+    nlohmann::json j = {{"last_completed_level", level}};
+    outFile << j.dump(2) << "\n";
+}
+
+int loadSavedLevel() {
+    ifstream inFile(SAVE_FILE);
+    if (!inFile.is_open()) {
+        saveLevel(0);
+        return 0;
+    }
+
+    nlohmann::json j = nlohmann::json::parse(inFile, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) return 0;
+
+    return std::clamp(j.value("last_completed_level", 0), 0, MAX_LEVELS);
+}
+
+bool runPenalty(int level, bool* windowClosed) {
+    if (windowClosed) *windowClosed = false;
+
+    int w = GetRenderWidth();
+    int h = GetRenderHeight();
+    if (w < 640) w = 640;
+    if (h < 480) h = 480;
+
+    PenaltyAssets assets{};
+    LoadPenaltyAssets(&assets);
+
+    PenaltyState penalty{};
+    int pLevel = std::max(1, level);
+    InitPenalty(&penalty, pLevel, w, h);
+    penalty.attemptCount = 0;
+    ResetPenalty(&penalty, pLevel);
+
+    bool survived = false;
+    bool done = false;
+    float penaltyFadeIn = 1.0f;
+
+    while (!WindowShouldClose() && !done) {
+        int curW = GetRenderWidth();
+        int curH = GetRenderHeight();
+        if (curW > 0 && curH > 0 && (curW != penalty.screenWidth || curH != penalty.screenHeight)) {
+            if (penalty.lightMaskLoaded) UnloadRenderTexture(penalty.lightMask);
+            penalty.screenWidth = curW;
+            penalty.screenHeight = curH;
+            penalty.lightMask = LoadRenderTexture(curW, curH);
+            penalty.lightMaskLoaded = (penalty.lightMask.id != 0);
+        }
+
+        float dt = GetFrameTime();
+        if (dt > 0.05f) dt = 0.05f;
+
+        PenaltyOutcome outcome = UpdatePenalty(&penalty, &assets, dt);
+        if (outcome == PENALTY_SURVIVED) {
+            survived = true;
+            done = true;
+        } else if (outcome == PENALTY_EXIT_TO_MENU) {
+            survived = false;
+            done = true;
+        }
+
+        if (penaltyFadeIn > 0.0f) {
+            penaltyFadeIn -= dt * 2.0f;
+            if (penaltyFadeIn < 0.0f) penaltyFadeIn = 0.0f;
+        }
+        RenderPenaltyLightMask(&penalty);
+        BeginDrawing();
+        DrawPenalty(&penalty, &assets);
+        drawFadeOverlay(penalty.screenWidth, penalty.screenHeight, penaltyFadeIn);
+        EndDrawing();
+    }
+
+    if (WindowShouldClose() && windowClosed) *windowClosed = true;
+    CleanupPenalty(&penalty);
+    UnloadPenaltyAssets(&assets);
+    return survived;
 }

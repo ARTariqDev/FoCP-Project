@@ -1,6 +1,6 @@
 # Running the games with Make
 
-Run these commands from the FoCP-Project directory. Running `make run` (or `mingw32-make run` on Windows) builds and launches the full unified game (`rythm_hell`) with the Main Menu and all 3 modules connected.
+Run these commands from the FoCP-Project directory. Running `make run` (or `mingw32-make run` on Windows) builds and launches the full unified game (`rythm_hell`) with the Main Menu, Confessor prologue/interrogations, and all 3 gameplay modules connected.
 
 You can also run each standalone module directly using `maze`, `rythm`, or `penalty`.
 
@@ -13,7 +13,7 @@ xcode-select --install
 brew install raylib
 ```
 
-Run the full game (Main Menu + Maze + Rhythm + Penalty):
+Run the full game (Main Menu + Confessor + Maze + Rhythm + Penalty):
 
 ```sh
 make run
@@ -59,114 +59,166 @@ If Raylib is installed in a different location, pass its `src` directory as
 mingw32-make RAYLIB_PATH=C:/raylib/raylib/src run
 ```
 
-# Main Menu, Save System, Tutorial & Pause
+## Shareable Builds (Windows `.exe` & Browser)
+
+GitHub Actions workflows in `.github/workflows/` automatically build shareable packages on every push to `main`:
+
+- **Windows (`build-windows.yml`):** Compiles a static `rythm_hell.exe` with Raylib 5.5 (MinGW-w64) and bundles all runtime asset folders into `RythmHell-Windows.zip` (also attached to GitHub Releases on `v*` tags).
+- **Web (`build-web.yml`):** Compiles a WebAssembly build with Emscripten (`-sASYNCIFY`), uploads `RythmHell-Web.zip`, and deploys to GitHub Pages (`https://artariqdev.github.io/FoCP-Project/`).
+
+# Main Menu, Save System, Tutorials & Pixel UI
 
 - **Main Menu (`RYTHM HELL`):** Launching `rythm_hell` opens a pitch-black title screen with `NEW GAME`, `LOAD GAME`, `TUTORIAL`, and `EXIT`.
-- **Automatic Saving (`level.json`):** After each completed level, your progress is automatically saved to `level.json` (`last_completed_level`). Clicking `NEW GAME` resets `level.json`, shows the visual tutorial first, and starts Level 1. Clicking `LOAD GAME` automatically loads the most recently completed level.
-- **Visual Tutorial:** A 3-page sprite-based guide (`tutorial.cpp`) showing controls, stamina, chests/exit, Stalker vision/hearing, Spacebar lures, Rhythm Ritual lanes, and Night Watch Penalty. It opens automatically on every `NEW GAME` and can also be opened anytime from the Main Menu or Pause Menu.
-- **Pause & Exit Menu:** Press `ESC` or `P` (or click the top-right pause button) during gameplay to freeze the game and resume, open the tutorial, restart the level, return to the Main Menu, or exit the game.
+- **Retro Pixel Style & Transitions:** All screens share a crisp Undertale/Omori-style bitmap pixel font (`assets/pixel_font.fnt` + `assets/pixel_font.png` loaded with nearest-neighbor scaling), sharp double-bordered pixel boxes, and smooth black fade-in/fade-out transitions between sequences.
+- **Automatic Saving (`data/level.json`, `data/notes.json`):**
+  - `data/level.json` saves `last_completed_level` after each cleared level.
+  - `data/notes.json` saves `collected_notes`, `confessed_levels`, and `penalty_revealed_levels` (reset when starting a `NEW GAME`).
+- **Opening Confrontation & Tutorials:** Every `NEW GAME` starts with The Confessor's opening confrontation (skippable with `TAB`/`ESC`), followed by just-in-time visual tutorials (`tutorial.cpp`) the first time you enter the Maze, Rhythm Ritual, and Night Watch Penalty in that run. A full 3-page `TUTORIAL` is also available anytime from the Main Menu or Pause Menu.
+- **Pause & Exit Menu:** Press `ESC` or `P` (or click the top-right pause button) during maze gameplay to freeze the game and resume, open the tutorial, restart the level, return to the Main Menu, or exit the game.
+- **Unified Debug Mode (`Ctrl + Q` / `F1`):** Every section (`Maze`, `Rhythm`, `Penalty`, `Confessor`) has a debug toggle on `Ctrl + Q` (and `F1` as a quick alias). Rhythm, Penalty, and Confessor debug panels live together in the `debug/` folder.
 
 # Game Modules
 
-The game is divided into 3 distinct modules (to make development easier). Each of us (Abdur Rehman Tariq, Ahmad Hamza, Muhammad Asad Rehman) worked on 1 section each. All 3 modules are now connected through the root `main.cpp` across 10 levels.
+The game is divided into distinct modules connected through the root `main.cpp` across 10 levels (Abdur Rehman Tariq, Ahmad Hamza, and Muhammad Asad Rehman each built a core gameplay module, with the Confessor module tying the story together).
 
 ## MAZE Game (Made by Abdur Rehman Tariq)
 
 ### Overview
 
-The first module. The goal of the maze is not just to reach the exit, but to survive the countdown timer, avoid the "Stalker" monster, and collect keys from `N` compulsory chests to unlock the exit along the outer perimeter. Across 10 levels, `N` follows `level / 2` (0 chests on Level 1 as an intro, up to 5 chests on Level 10: `0, 1, 1, 2, 2, 3, 3, 4, 4, 5`).
+The first module. The goal of the maze is to avoid the "Stalker", unlock `N` compulsory chests along the way, and escape through the outer-perimeter exit as fast as possible. Across 10 levels, `N` follows `(level + 1) / 2` (`1, 1, 2, 2, 3, 3, 4, 4, 5, 5` — 1 chest on Levels 1-2 up to 5 chests on Levels 9-10).
 
-In the full game, keys are not free pickups. Opening a chest pauses the maze and launches a Rhythm Challenge (Module 2). Passing it (>= 60% hits) awards the key and a piece of lore connected to the story. Failing it triggers the Night Watch Penalty (Module 3) and alerts the Stalker to that exact chest tile once the maze resumes.
+In the full game, keys are not free pickups. Reaching a chest pauses the maze and opens a red pixel-art ritual prompt; press `Enter` or `Space` to start the Rhythm Challenge (Module 2), or `Esc` to leave it for later. Passing (>= 50% hits) awards the key and saves 2-3 torn lore papers (`3` on Levels 1-2, `2` per chest on Levels 3-10) in `data/notes.json`. Failing alerts the Stalker to that exact chest tile once the maze resumes.
 
 ### Player Mechanics
 
 - **Walk & Sprint:** Move with the Arrow Keys and hold `Shift` to sprint. Running drains a stamina bar (which refills when walking or standing still; hitting 0 causes temporary exhaustion until stamina recovers to 25%).
 - **Spacebar Lures:** Press `Space` to drop a wind-up bell lure on your current tile. It rings for 5.0 seconds, drawing the Stalker to that tile and holding it there. Lure count scales from 3 (Levels 1-2) up to 7 (Levels 9-10).
-- **Timer & Jumpscare:** Each level has a hard countdown timer (`MM:SS`). Running out of time or getting caught by the Stalker triggers a full-screen jumpscare and lets you retry the current level.
+- **No Time Limit:** Getting caught by the Stalker triggers a full-screen jumpscare and lets you retry the current level.
 
 ### Maze Generation
 
 Randomized Prim's algorithm is used to generate each maze so every run is different. The grid starts filled with walls, carves from the top-left odd cell `(1, 1)`, and repeatedly connects random frontier cells 2 tiles away into a spanning tree with no isolated pockets. Prim's naturally creates lots of dead ends, which fits the horror theme well.
 
-After Prim's finishes, 5% to 10% of dead-end interior walls are removed to create loops so the player actually has escape routes around a corridor-blocking monster. The locked exit is placed along the outer perimeter at the farthest reachable point from spawn, and compulsory chests are placed in dead ends and high-distance tiles away from spawn.
+After Prim's finishes, 5% to 10% of dead-end interior walls are removed to create loops so the player actually has escape routes around a corridor-blocking monster. The locked exit is placed along the outer perimeter at the farthest reachable point from spawn. Chest locations are procedural: the generator prefers distant dead ends, then other high-distance floor tiles, and finally fallback tiles away from spawn. Their rhythm levels are assigned by the order the player collects them, not by fixed map coordinates.
 
 ### Stalker / Monster Mechanics
 
 The Stalker spawns in the bottom-right corner (opposite the player's top-left spawn) and navigates the grid using Breadth-First Search (BFS). In its default searching state, it picks random walkable tiles inside a ring around the player rather than targeting your exact tile. That BFS search radius tightens each level (from `5-12` tiles on Level 1 down to `1-3` tiles on Level 10), keeping the pressure up as the maze gets bigger. You can also hear its stereo-panned footsteps and a proximity heartbeat when it gets close.
 
-There is a Debug Menu accessible with `Ctrl + D` to view the full maze top-down, inspect the Stalker's BFS path, vision cone, hearing rings, and search radius, adjust player speed, simulate a chest alert, pause the timer, or jump straight to any level (1-10).
+Visually, the Stalker transforms across 5 chunky pixel-art stages (with matching pixelated jumpscares) as you descend through Levels 1-10: keeping the original skull demon for Levels 1-2, then gradually revealing the silhouette of Julian's wife Clara while staying visibly eerie and monstrous through the final stage.
+
+There is a Debug Menu accessible with `Ctrl + Q` (or `F1`) to view the full maze top-down, inspect the Stalker's BFS path, vision cone, hearing rings, and search radius, adjust player speed, simulate a chest alert, test Rhythm/Penalty, or jump straight to any level (1-10).
 
 The Stalker evaluates its 4 primary states every frame in strict priority order:
 
 1. **LURE (Highest Priority, 5s Sound Active):** Triggered when a lure is placed with `Spacebar`. Even if the Stalker is chasing you or alerted by a failed chest, `LURE` takes precedence. While a lure is active, the monster skips past you even if you are in its path, uses BFS to reach the lure's exact tile, and stays there for the full 5 seconds before transitioning back.
 2. **LINE OF SIGHT (CHASE) / ALERTED:**
    - **Line of Sight (Chase):** The Stalker has a 130-degree forward vision cone. If you walk quietly behind it outside 2.5 tiles, it will not snap around, letting you use stealth. Getting within 2.5 tiles behind it (or sprinting within 4.2 tiles, since running is louder) startles it into `CHASE`. Once chasing, it follows you via BFS until you both break line of sight and move outside its chase-break radius.
-   - **Alerted (Failed Rhythm < 60%):** Losing a rhythm challenge alerts the monster and sends it via BFS to the exact tile of the failed chest once the maze resumes (still yielding to a `Spacebar` lure if dropped immediately).
+   - **Alerted (Failed Rhythm < 50%):** Losing a rhythm challenge alerts the monster and sends it via BFS to the exact tile of the failed chest once the maze resumes (still yielding to a `Spacebar` lure if dropped immediately).
 3. **SEARCHING (Default State):** When no lure is active, no chase is ongoing, and no chest alert is pending, the monster patrols random walkable tiles inside its current level's search ring around the player using BFS.
-4. **JUMPSCARE (Capture):** If the monster collides with the player (and no lure is distracting it), gameplay freezes and triggers the jumpscare sequence with a retry screen.
+4. **JUMPSCARE (Capture):** If the monster collides with the player (and no lure is distracting it), gameplay freezes and triggers the level's stage-matched jumpscare sequence with a retry screen.
 
 ### How the code is organized
 
-- **`main.cpp` (project root):** Sets up the shared Raylib window and audio device, draws the pitch-black Main Menu, reads and writes `level.json`, and connects the Maze, Rhythm, Penalty, and Tutorial screens together using callbacks.
-- **`maze/maze.hpp` & `maze/maze.cpp`:** Holds the 2D `Cell` grid (`WALL`, `FLOOR`, `CHEST`, `EXIT`), runs Randomized Prim's generation, carves the 5%-10% post-generation loops (`addDeadEndLoops()`), computes BFS distances, and places the outer-perimeter exit and compulsory chests.
-- **`maze/levels.hpp`:** `getLevelConfig(level)` calculates each level's odd grid dimensions (`15x21` to `33x39`), chest count (`level / 2`), lure count, countdown timer, monster speeds, and shrinking BFS search radii for Levels 1 to 10.
+- **`main.cpp` (project root):** Sets up the shared Raylib window and audio device, draws the pitch-black Main Menu, manages `data/level.json` and `data/notes.json`, tracks per-New-Game tutorial flags, and connects the Confessor, Maze, Rhythm, Penalty, and Tutorial screens together using callbacks.
+- **`tutorial.cpp` & `ui_fonts.hpp`:** Draws the 3-page visual tutorial (`RunTutorialScreen()`) and per-section New Game tutorials (`RunSectionTutorial()`), loads the shared pixel bitmap font (`assets/pixel_font.fnt`), and provides `drawPixelBox()` and `drawFadeOverlay()`.
+- **`maze/` (grouped into subfolders like `penalty/`):**
+  - **`maze/app/main.cpp`:** Thin standalone launcher for `make run maze`.
+  - **`maze/core/config.hpp` & `maze/core/internal.hpp`:** Central gameplay constants (speeds, stamina, lantern, volumes, decor chances) and shared structs/helpers.
+  - **`maze/levels.hpp`:** `getLevelConfig(level)` calculates each level's odd grid dimensions (`15x21` to `33x39`), chest count (`(level + 1) / 2`), lure count, monster speeds, and shrinking BFS search radii for Levels 1 to 10.
+  - **`maze/levels.hpp`:** Loads level configs from `data/levels.json` (with formula fallbacks).
+  - **`maze/maze.hpp` & `maze/world/maze.cpp`:** Holds the 2D `Cell` grid (`WALL`, `FLOOR`, `CHEST`, `EXIT`), runs Randomized Prim's generation, carves the 5%-10% post-generation loops (`addDeadEndLoops()`), computes BFS distances, and places the outer-perimeter exit and compulsory chests.
+  - **`maze/world/decor.cpp`:** Procedurally places and draws torches, chains, cobwebs, blood stains, bones, puddles, and floor cracks.
+  - **`maze/resources/assets.cpp`:** Loads and unloads maze sprites, all 5 Stalker transformation sheets/jumpscares, sounds, ambience, and the procedural lantern darkness mask, plus stereo-panned footsteps.
+  - **`maze/gameplay/physics.cpp`:** Handles tile-edge collision with corner sliding (`moveAndCollide()`), stamina/exhaustion, walk/run animation, chest note unlocking, and Confessor exit triggers.
+  - **`maze/render/render.cpp`:** Draws maze tiles, active lures, player/stage-matched monster sprites, the lantern darkness overlay, jumpscares, and end-of-level screens.
+  - **`maze/ui/hud.cpp` & `maze/ui/debug.cpp`:** Draws the sharp pixel-boxed HUD, status banners, Pause Menu, and `Ctrl+Q` Debug Mode sidebar/overlays.
+  - **`maze/loop/section.cpp`:** Runs `RunMazeSection()` for the main maze gameplay loop, level fade-ins, camera tracking, and lures.
 - **`monster/monster.hpp` & `monster/monster.cpp`:** Implements `computeBfsPath()` for shortest-path grid navigation, `canDetectPlayer()` for the 130-degree vision cone plus close/sprint hearing checks, and `update()` for the priority state machine and directional walk animation.
-- **`maze/maze_section.cpp`:** Runs `RunMazeSection()` for the main gameplay loop, tile-edge collision with corner sliding (`moveAndCollide()`), stamina and Spacebar lures, procedural crypt decor (`generateMazeDecor()` for torches, blood stains, bones, cobwebs, and chains), graphical HUD, Pause Menu, and Debug Mode. `maze/main.cpp` is a thin standalone wrapper for `make run maze`.
+
+## CONFESSOR MODULE (`confessor/`)
+
+First-person, FNAF 6 audio-log style interrogation scene connecting all 10 chapters of the story—Julian (a devoted violinist/composer) and his wife Clara (a church choir singer). Trapped in purgatory, Julian signed a devil's pact out of love to save Clara from illness, only to let obsession, cowardice, and silence poison it. Each level reveals torn memories showing both his genuine devotion and his failures.
+
+- **Opening Confrontation (`RunConfessorPrologue()`):** Plays on every `NEW GAME` (skippable via `TAB`/`ESC`). The Confessor tells you where you are, asks *"Can you recall your sins?"*, listens to your reply, and casts you into the labyrinth below to recover the truth.
+- **Post-Level Interrogation (`RunConfessorSection()`):** After clearing each level's maze, you sit across from the pixelated hooded Confessor in a candlelit booth with animated cassette reels and synthesized WAV SFX (`confessor/sounds/`).
+  - **Clickable Notes:** Papers collected from that level's chests appear on the wooden desk; click any paper to expand it full-screen for close reading, and use `PAST NOTES` to browse earlier levels' notes stored in `data/notes.json`.
+  - **Questions & Confession:** Answer 1-2 multiple-choice sequence questions deducible from cross-referenced note clues, ending with a multiple-choice **"CONFESS YOUR SIN"** prompt. Every answer asks **"ARE YOU SURE?"** before locking in.
+  - **Win / Fail:** Getting everything right earns absolution for that chapter and advances to the next level. Getting any question wrong casts you into the **Night Watch Penalty**.
+- **Revelation Screen (`RunRevelationScreen()`):** Surviving the Night Watch Penalty reveals the true sequence of events and the sin you had to confess to before advancing.
+- **Debug (`Ctrl + Q` / `F1`):** Shows phase, question number, and answer letter; buttons to highlight the right option, auto-pick the correct answer, instant pass, trigger penalty, or temporarily unlock all notes on the desk.
+
+### Files
+
+- **`confessor/confessor.hpp` & `confessor/confessor.cpp`:** Implements `RunConfessorPrologue()`, `RunConfessorSection()`, and `RunRevelationScreen()`.
+- **`confessor/lore.hpp` & `confessor/lore.cpp`:** Holds all 62 unique lore notes and all 10 chapters' sequence/sin questions.
+- **`confessor/notes_save.hpp` & `confessor/notes_save.cpp`:** Reads and writes `data/notes.json`.
+- **`confessor/assets/` & `confessor/sounds/`:** Pixelated confessional background, hooded Confessor sprite, parchment texture, and 10 synthesized audio-log/paper/bell/gavel WAV files.
 
 ## PENALTY Game (Made by Ahmad Hamza)
 
-First-person Night Watch survival defense mode (`penalty/penalty.hpp`, `penalty/penalty.cpp`, and standalone launcher `penalty/main.cpp`). Currently wired into the main game when failing a chest rhythm challenge (and testable from Debug Mode or `make run penalty`), with balancing still being tuned.
+First-person Night Watch survival defense mode (`penalty/penalty.hpp`, `penalty/loop/`, `penalty/gameplay/`, `penalty/lighting/`, `penalty/ui/`, `penalty/screens/`, and standalone launcher `penalty/app/main.cpp`).
 
-### WORK IN PROGRESS: CONFESSOR MODULE
+Triggered whenever you answer wrongly during The Confessor's interrogation (and testable from Maze Debug Mode or `make run penalty`). Trapped in a dark dungeon cell from `12:00 AM` to `6:00 AM`, listen for footsteps, chains, and breathing across 4 approaches—**Left Corridor (`A`)**, **Iron Grate (`W`)**, **Right Catacomb (`D`)**, and **Rear Alcove (`S`)**—and flash intruders (`L-Click` / `Space`) before they break in. Surviving unlocks The Confessor's **Revelation** screen showing the truth for that chapter.
 
-After each level, the "Confessor", a character who acts as the narrator of the story, appears before the player and asks them to recount and confess their "sins" (the lore pieces collected) in the right order. Failing to do so sends you into the Penalty game (Module 3), where you have to survive a night in the dark bedroom checking hallways, the closet, and the bed with only a burst-flash flashlight to repel intruders until 6:00 AM. After surviving, the player learns the right sequence of events and moves on to the next level.
+Press `Ctrl + Q` (or `F1`) to open the Penalty debug panel (`debug/penalty_debug.cpp`) with live threat percentages, instant survive, trigger jumpscare, force spawn threat, and freeze shift timer.
 
 ## Rhythm Challenge (Made by Muhammad Asad Rehman)
 
 ### What the game is
 
-This is a 90-second, four-lane rhythm game made with Raylib. Skulls fall toward the player; press the matching lane key near the hit line to strike them. The level has two 45-second sections, and the chart gets quicker as the ritual goes on. Lanes are randomized, with occasional paired notes later in the level.
+A punchy, four-lane rhythm game made with Raylib that starts after the player accepts a chest prompt in the Maze (or from its standalone title screen via `make run rythm`). Rhythm levels increase in difficulty and duration:
+
+- **Level 1:** `15 seconds`
+- **Level 2:** `30 seconds`
+- **Level 3:** `45 seconds`
+- **Level 4:** `60 seconds`
+
+Maze chests use these rhythm levels in collection order. A maze with one chest uses Rhythm Level 2. Mazes with two, three, or four chests use Levels `1-2`, `1-3`, or `1-4`, respectively. For additional chests, Levels 3 and 4 alternate after the fourth chest (for example, five chests use `1, 2, 3, 4, 3`).
+
+Skulls fall down a crisp, tutorial-matching 4-lane pixel highway straight **onto** the `D / 1`, `F / 2`, `J / 3`, `K / 4` receptor keycap boxes, with the hit line centered directly through the letters. Halfway through each ritual, paired notes occasionally drop for extra tension.
 
 ### Starting and playing
 
-- On the standalone title screen, press any key or click **Begin the Ritual** (when launched from a chest in the Maze, the ritual starts directly).
+- On the standalone title screen, press any key or click **Begin the Ritual**. From a maze chest, accept the prompt with `Enter` or `Space`; the selected ritual starts directly.
 - Use **D, F, J, K** or their alternatives **1, 2, 3, 4**, from left lane to right lane.
-- Press when a skull is within 3 inches of the hit line. The game uses monitor dimensions to estimate inches; if those are unavailable, it uses a 96-PPI estimate.
-- A skull that passes the hit area counts as a miss. Pressing the wrong lane while a skull is in range also misses it. A press with no nearby skull shows **OFF BEAT**.
+- Press the matching key when a skull lands on its letter box. Keycaps light up both when a skull enters the target zone and when you press the key.
+- A skull that passes the hit area counts as a miss. Tapping an empty/wrong lane simply shows **OFF BEAT** without destroying a passing note so you can still recover.
 
 ### Scoring and survival
 
-Points depend on how close the skull is to the hit line:
+Hit windows are proportional to the receptor keycap height (`keyH`) so timing feels generous and consistent across every monitor resolution:
 
-| Distance | Result |
+| Distance from key center | Result |
 | --- | --- |
-| Up to 0.1 in | 5 points - **AMAZING** |
-| More than 0.1 to 1 in | 3 points - **PERFECT** |
-| More than 1 to 2 in | 2 points - **GREAT** |
-| More than 2 to 3 in | 1 point - **GOOD** |
+| Up to `0.42 * keyH` | 5 points - **AMAZING** |
+| Up to `0.85 * keyH` | 3 points - **PERFECT** |
+| Up to `1.28 * keyH` | 2 points - **GREAT** |
+| Up to `1.75 * keyH` | 1 point - **GOOD** |
 
-The `notePerfect.mp3` sound plays for a 3-point **PERFECT** hit. You need to hit at least 60% of all notes to survive. If that becomes impossible, the ritual fails immediately; otherwise, the result is shown when the 90-second level ends and all notes have been resolved. The HUD shows the timer, hits, misses, goal, score, and combo.
+The `notePerfect.mp3` sound plays for a 3-point **PERFECT** hit. You need to hit at least **50%** of all notes to unlock the chest. If that becomes impossible, the ritual fails immediately; otherwise, the result is shown when the ritual finishes and all notes have been resolved.
+
+Press `Ctrl + Q` (or `F1`) to open the Rhythm debug panel (`debug/rythm_debug.cpp`), which draws the live `HIT` / `2PT` / `PERF` / `AMZ` lines right across the keycaps and provides **Instant Win (Skip)**, **Instant Fail**, **Skip +10s**, **Auto-Hit**, and **Hit Radii** toggles.
 
 ### How the code is organized
 
-The rhythm logic lives in `rythm/rythm.cpp` (`RunRhythmSection()`), with `rythm/main.cpp` acting as the standalone window wrapper. It loads its art and sounds, runs the active screen one frame at a time, and returns the win/fail outcome back to the caller.
+The rhythm logic lives in `rythm/rythm.cpp` (`RunRhythmSection()`), with `rythm/main.cpp` acting as the standalone window wrapper and `debug/rythm_debug.cpp` providing the debug panel and radius overlay. It loads its art and sounds, runs the active screen one frame at a time, and returns the win/fail outcome back to the caller.
 
-- **Game screens:** A state remembers which screen is active: `TITLE` waits to start, `PLAYING` runs the rhythm game, `WIN` shows success, and `SCARE` shows the failure effect. Each frame updates and draws the active screen.
-- **`BuildChart()`:** Makes the list of skulls for a new game, choosing their lanes and arrival times.
+- **Game screens:** A state remembers which screen is active: `TITLE` waits to start, `PLAYING` runs the rhythm game, `WIN` shows success, and `SCARE` shows the failure effect.
+- **`GetRhythmDurationForLevel()` & `BuildChart()`:** Picks the level's ritual duration (`15s` to `60s`) and generates the randomized skull chart with paired notes in the second half.
 - **`startGame()`:** Resets the timer, score, misses, notes, and monster, then starts the music.
-- **Playing a note:** The game checks the pressed key against nearby skulls. A matching lane resolves the skull as a hit and awards points based on distance; a wrong lane or a skull that passes the hit area registers a miss.
-- **`registerMiss()` and `failGame()`:** `registerMiss()` counts misses and schedules the monster's steps. If the hit goal can no longer be met, `failGame()` stops the music, plays the scare sound, and switches to the failure screen.
-- **Monster helpers:** `UpdateThreatBlood()` moves and creates blood drops. `DrawMonsterThreat()` draws the chained monster beside the lanes, while it advances between its step targets.
-- **Finishing:** The game checks whether enough notes remain to reach the 60% goal. It shows the win screen when the level ends successfully, or the scare screen when failure becomes unavoidable. Both screens finish after their short display time.
-- **Cleanup:** Before returning, `RunRhythmSection()` releases all of its loaded images, sounds, and music.
+- **Playing a note:** Checks pressed lane keys (ignoring `Ctrl`-held debug combos) against nearby skulls centered on the keycap row and awards points based on distance.
+- **`registerMiss()` and `failGame()`:** Counts misses and paces the monster's steps. If the 50% hit goal can no longer be met, stops the music, plays the scare sound, and switches to `SCARE`.
+- **Monster helpers:** `UpdateThreatBlood()` moves and creates blood drops. `DrawMonsterThreat()` draws the chained monster beside the lanes as it advances between step targets.
+- **Cleanup:** Before returning, `RunRhythmSection()` releases all of its loaded images, sounds, music, and fonts.
 
 ### The monster and endings
 
-As misses accumulate, the monster takes six slow steps in the space to the right of the lanes. The steps are paced across the number of misses allowed by the survival goal. Chain rattling and falling blood accompany its movement; it grows and moves forward from the door without covering the lanes. When the ritual fails, the original full-screen monster scare and sound play for 2.4 seconds. After a successful level, the win screen appears for 2 seconds.
+As misses accumulate, the monster takes six slow steps in the space to the right of the lanes, paced across the misses allowed by the 50% survival goal. Chain rattling and falling blood accompany its movement. When the ritual fails, the full-screen monster scare plays for 2.4 seconds (and alerts the Stalker in the Maze). After a successful ritual, the win screen appears for 2 seconds and unlocks the chest's lore papers.
 
 ### Assets and running
 
-The `rythm/assests` folder contains the title and gameplay backgrounds, door and monster artwork, and game audio. The project also uses shared artwork from the repository's `maze/assets/`, `assets/`, and `monster/assets/` folders relative to the project root. `piano.png` and `musicholder-knife-stab-pull-260276.mp3` are present in `rythm/assests` but are not currently used by this game.
+The `rythm/assests` folder contains the title and gameplay backgrounds, door and monster artwork, and game audio. The project also uses shared artwork from `maze/assets/`, `assets/`, and `monster/assets/` relative to the project root.
 
 From the project root, build and run the standalone Rhythm module on Windows with:
 
@@ -176,3 +228,10 @@ mingw32-make rythm_game.exe
 ```
 
 (Or use `make run rythm` on macOS / `mingw32-make run rythm` on Windows, or `make run` for the full connected game. The build requires a C++17 compiler and Raylib.)
+
+# Unified Debug Folder (`debug/`)
+
+- **`debug/debug_ui.hpp`:** Shared `Ctrl + Q` / `F1` toggle helper and crisp pixel-styled debug panel/button drawing helpers.
+- **`debug/rythm_debug.hpp` / `debug/rythm_debug.cpp`:** Rhythm debug overlay, hit-radius bands, Auto-Hit, Skip +10s, Instant Win/Fail.
+- **`debug/penalty_debug.hpp` / `debug/penalty_debug.cpp`:** Penalty threat percentages, Freeze Shift, Force Spawn, Trigger Jumpscare, Instant Survive.
+- **`debug/confessor_debug.hpp` / `debug/confessor_debug.cpp`:** Confessor answer highlight, Pick Correct Answer, Instant Pass, Trigger Penalty, All Notes toggle.

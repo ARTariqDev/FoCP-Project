@@ -1,15 +1,26 @@
 #include "../internal.hpp"
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmissing-field-initializers"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#include "raymath.h"
+#if defined(__clang__)
+#pragma clang diagnostic pop
+#elif defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 
 namespace penalty {
 
 float clampf(float v, float lo, float hi) {
-    if (v < lo) return lo;
-    if (v > hi) return hi;
-    return v;
+    return Clamp(v, lo, hi);
 }
 
 float lerpf(float a, float b, float t) {
-    return a + (b - a) * t;
+    return Lerp(a, b, t);
 }
 
 float randf(float lo, float hi) {
@@ -17,7 +28,7 @@ float randf(float lo, float hi) {
 }
 
 Color withAlpha(Color c, float scale) {
-    return Color{ c.r, c.g, c.b, (unsigned char)clampf(c.a * scale, 0.0f, 255.0f) };
+    return ColorAlpha(c, Clamp((c.a / 255.0f) * scale, 0.0f, 1.0f));
 }
 
 // DrawCircleGradient takes a Vector2 from raylib 6 onwards
@@ -34,23 +45,16 @@ RoomView entryToView(int entry) {
 }
 
 const char* viewName(RoomView view) {
-    switch (view) {
-        case VIEW_CELL:           return "DUNGEON CELL";
-        case VIEW_LEFT_CORRIDOR:  return "LEFT CORRIDOR";
-        case VIEW_IRON_GRATE:     return "IRON GRATE";
-        case VIEW_RIGHT_CATACOMB: return "RIGHT CATACOMB";
-        case VIEW_REAR_ALCOVE:    return "REAR ALCOVE";
-    }
-    return "";
+    static const char* names[5] = {
+        "DUNGEON CELL", "LEFT CORRIDOR", "IRON GRATE", "RIGHT CATACOMB", "REAR ALCOVE"
+    };
+    int idx = static_cast<int>(view);
+    return (idx >= 0 && idx < 5) ? names[idx] : "";
 }
 
 const char* entryName(int entry) {
-    switch (entry) {
-        case 0:  return "LEFT CORRIDOR";
-        case 1:  return "IRON GRATE";
-        case 2:  return "RIGHT CATACOMB";
-        default: return "REAR ALCOVE";
-    }
+    static const char* names[4] = {"LEFT CORRIDOR", "IRON GRATE", "RIGHT CATACOMB", "REAR ALCOVE"};
+    return (entry >= 0 && entry < 3) ? names[entry] : names[3];
 }
 
 // raylib pan: 1.0 is the left ear, 0.0 the right

@@ -1,0 +1,102 @@
+name: Build Windows (.exe)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MinGW-w64 (GCC)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: >-
+            mingw-w64-x86_64-gcc
+            unzip
+
+      - name: Download official static Raylib 5.5 (MinGW)
+        shell: msys2 {0}
+        run: |
+          curl -sSL https://github.com/raysan5/raylib/releases/download/5.5/raylib-5.5_win64_mingw-w64.zip -o /tmp/raylib.zip
+          unzip -q /tmp/raylib.zip -d /tmp/
+
+      - name: Compile static rythm_hell.exe
+        shell: msys2 {0}
+        run: |
+          RAYLIB_DIR=/tmp/raylib-5.5_win64_mingw-w64
+          g++ -std=c++17 -O2 -Wall -Wextra \
+            -I"$RAYLIB_DIR/include" \
+            -I. -Icommon -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug -Ithird_party \
+            main.cpp tutorial.cpp \
+            maze/resources/assets.cpp maze/world/decor.cpp maze/world/maze.cpp \
+            maze/gameplay/physics.cpp maze/loop/section.cpp maze/render/render.cpp \
+            maze/ui/debug.cpp maze/ui/hud.cpp \
+            monster/monster.cpp rythm/rythm.cpp \
+            penalty/core/config.cpp penalty/core/state.cpp penalty/core/util.cpp \
+            penalty/resources/assets.cpp penalty/resources/font.cpp \
+            penalty/world/audio.cpp penalty/world/geometry.cpp penalty/world/navigation.cpp \
+            penalty/gameplay/active.cpp penalty/gameplay/threats.cpp \
+            penalty/loop/update.cpp \
+            penalty/lighting/draw.cpp penalty/lighting/lightmask.cpp penalty/lighting/scene.cpp \
+            penalty/ui/cues.cpp penalty/ui/debug.cpp penalty/ui/hud.cpp \
+            penalty/screens/overlays.cpp \
+            confessor/lore.cpp confessor/notes_save.cpp confessor/confessor.cpp \
+            debug/raygui_impl.cpp debug/rythm_debug.cpp debug/penalty_debug.cpp debug/confessor_debug.cpp \
+            -o rythm_hell.exe \
+            -L"$RAYLIB_DIR/lib" \
+            -static -static-libgcc -static-libstdc++ \
+            -lraylib -lopengl32 -lgdi32 -lwinmm
+
+      - name: Package shareable zip
+        shell: pwsh
+        run: |
+          $dist = "RythmHell-Windows"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          Copy-Item "rythm_hell.exe" "$dist/"
+          New-Item -ItemType Directory -Force -Path "$dist/data" | Out-Null
+          foreach ($jf in @("dialogues.json", "lore.json", "levels.json")) {
+            if (Test-Path "data/$jf") { Copy-Item "data/$jf" "$dist/data/" }
+          }
+
+          $folders = @(
+            "assets",
+            "confessor/assets",
+            "confessor/sounds",
+            "maze/assets",
+            "monster/assets",
+            "penalty/assets",
+            "penalty/sounds",
+            "rythm/assests"
+          )
+          foreach ($f in $folders) {
+            if (Test-Path $f) {
+              $dest = Join-Path $dist $f
+              New-Item -ItemType Directory -Force -Path (Split-Path $dest -Parent) | Out-Null
+              Copy-Item -Recurse $f $dest
+            }
+          }
+
+          Compress-Archive -Path "$dist/*" -DestinationPath "RythmHell-Windows.zip" -Force
+
+      - name: Upload RythmHell-Windows.zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RythmHell-Windows
+          path: RythmHell-Windows.zip
+
+      - name: Attach to GitHub Release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: RythmHell-Windows.zip

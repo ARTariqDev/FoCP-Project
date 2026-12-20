@@ -141,6 +141,7 @@ struct PenaltyState {
     int             flashesFired;
     int             attemptCount;
     bool            showDebugOverlay;
+    bool            debugFreezeShift;
 
     Vector2         lookOffset;
     Vector2         beamPos;

@@ -1,6 +1,11 @@
 #pragma once
 
-#include <algorithm>
+#include "json.hpp"
+
+#include <array>
+#include <fstream>
+
+const int MAX_LEVELS = 10;
 
 struct LevelConfig {
     int level = 1;
@@ -8,7 +13,6 @@ struct LevelConfig {
     int cols = 21;
     int chestCount = 0;
     int lureCount = 3;
-    float timeLimitSec = 65.0f;
 
     float monsterSearchSpeed = 75.0f;
     float monsterInvestigateSpeed = 100.0f;
@@ -22,43 +26,72 @@ struct LevelConfig {
     float searchMaxRadiusTiles = 12.0f;
 };
 
-constexpr int MAX_LEVELS = 10;
-
-inline LevelConfig getLevelConfig(int level) {
-    int lvl = std::clamp(level, 1, MAX_LEVELS);
+inline LevelConfig makeFallbackLevelConfig(int level) {
     LevelConfig cfg;
-    cfg.level = lvl;
-
-    // Odd dimensions growing +2 rows and +2 cols each level (15x21 on L1 -> 33x39 on L10).
-    cfg.rows = 13 + 2 * lvl;
-    cfg.cols = 19 + 2 * lvl;
-
-    // Chest curve: level / 2 across 10 levels -> 0, 1, 1, 2, 2, 3, 3, 4, 4, 5.
-    cfg.chestCount = lvl / 2;
-
-    // Lures scale from 3 (L1-L2) up to 7 (L9-L10).
-    cfg.lureCount = 3 + (lvl - 1) / 2;
-
-    // Countdown timer scales with maze size and required chests (65s on L1 -> ~287s on L10).
-    cfg.timeLimitSec = 65.0f + static_cast<float>(lvl - 1) * 18.0f + static_cast<float>(cfg.chestCount) * 12.0f;
-
-    // Monster speeds ramp gently across all 10 levels (player walk=180, sprint=297):
-    //   Search:      75  -> 120 px/s (slow ominous stalking)
-    //   Investigate: 100 -> 145 px/s (LURE / ALERTED)
-    //   Chase:       135 -> 198 px/s (tense pursuit, eclipses walk speed in late levels)
-    cfg.monsterSearchSpeed = 75.0f + static_cast<float>(lvl - 1) * 5.0f;
-    cfg.monsterInvestigateSpeed = 100.0f + static_cast<float>(lvl - 1) * 5.0f;
-    cfg.monsterChaseSpeed = 135.0f + static_cast<float>(lvl - 1) * 7.0f;
-
-    cfg.losRangeTiles = 7.5f + static_cast<float>(lvl - 1) * 0.25f;
-    cfg.visionHalfAngleDeg = 65.0f;          // 130-degree forward vision cone
-    cfg.closeSenseWalkTiles = 2.5f;          // Behind/beside close-sense radius while walking
-    cfg.closeSenseSprintTiles = 4.2f;        // Expanded hearing radius when player sprints
-    cfg.chaseBreakRadiusTiles = 5.5f + static_cast<float>(lvl - 1) * 0.22f;
-
-    // BFS search ring tightens every level so the stalker zeroes in closer as mazes grow:
-    //   Level 1: 5..12 tiles  ->  Level 5: 3..8 tiles  ->  Level 10: 1..3 tiles (never exact tile 0)
-    cfg.searchMaxRadiusTiles = static_cast<float>(13 - lvl);
-    cfg.searchMinRadiusTiles = static_cast<float>(std::max(1, (11 - lvl) / 2));
+    cfg.level = level;
+    cfg.rows = 13 + 2 * level;
+    cfg.cols = 19 + 2 * level;
+    cfg.chestCount = (level + 1) / 2;
+    cfg.lureCount = 3 + (level - 1) / 2;
+    cfg.monsterSearchSpeed = 75.0f + (level - 1) * 5.0f;
+    cfg.monsterInvestigateSpeed = 100.0f + (level - 1) * 5.0f;
+    cfg.monsterChaseSpeed = 135.0f + (level - 1) * 7.0f;
+    cfg.losRangeTiles = 7.5f + (level - 1) * 0.25f;
+    cfg.chaseBreakRadiusTiles = 5.5f + (level - 1) * 0.22f;
+    cfg.searchMaxRadiusTiles = static_cast<float>(13 - level);
+    int minR = (11 - level) / 2;
+    cfg.searchMinRadiusTiles = static_cast<float>(minR < 1 ? 1 : minR);
     return cfg;
+}
+
+// Loads all 10 maze level configs from data/levels.json once (with formula fallbacks).
+inline const LevelConfig& getLevelConfig(int level) {
+    static std::array<LevelConfig, MAX_LEVELS> configs;
+    static bool loaded = false;
+
+    if (!loaded) {
+        loaded = true;
+        for (int i = 0; i < MAX_LEVELS; i++) {
+            configs[i] = makeFallbackLevelConfig(i + 1);
+        }
+
+        std::ifstream in("data/levels.json");
+        if (!in.is_open()) in.open("../data/levels.json");
+        if (in.is_open()) {
+            nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+            if (!j.is_discarded() && j.contains("levels") && j["levels"].is_array()) {
+                for (const auto& item : j["levels"]) {
+                    int lvl = item.value("level", 0);
+                    if (lvl < 1 || lvl > MAX_LEVELS) continue;
+                    LevelConfig& c = configs[lvl - 1];
+                    c.rows = item.value("rows", c.rows);
+                    c.cols = item.value("cols", c.cols);
+                    c.chestCount = item.value("chest_count", c.chestCount);
+                    c.lureCount = item.value("lure_count", c.lureCount);
+                    c.monsterSearchSpeed = item.value("monster_search_speed", c.monsterSearchSpeed);
+                    c.monsterInvestigateSpeed = item.value("monster_investigate_speed", c.monsterInvestigateSpeed);
+                    c.monsterChaseSpeed = item.value("monster_chase_speed", c.monsterChaseSpeed);
+                    c.losRangeTiles = item.value("los_range_tiles", c.losRangeTiles);
+                    c.visionHalfAngleDeg = item.value("vision_half_angle_deg", c.visionHalfAngleDeg);
+                    c.closeSenseWalkTiles = item.value("close_sense_walk_tiles", c.closeSenseWalkTiles);
+                    c.closeSenseSprintTiles = item.value("close_sense_sprint_tiles", c.closeSenseSprintTiles);
+                    c.chaseBreakRadiusTiles = item.value("chase_break_radius_tiles", c.chaseBreakRadiusTiles);
+                    c.searchMinRadiusTiles = item.value("search_min_radius_tiles", c.searchMinRadiusTiles);
+                    c.searchMaxRadiusTiles = item.value("search_max_radius_tiles", c.searchMaxRadiusTiles);
+                }
+            }
+        }
+    }
+
+    if (level < 1) level = 1;
+    if (level > MAX_LEVELS) level = MAX_LEVELS;
+    return configs[level - 1];
+}
+
+inline int getRhythmLevelForChest(int chestCount, int chestIndex) {
+    if (chestCount <= 1) return 2;
+    if (chestIndex < 0) chestIndex = 0;
+    if (chestIndex >= chestCount) chestIndex = chestCount - 1;
+    if (chestIndex < 4) return chestIndex + 1;
+    return 3 + ((chestIndex - 4) % 2);
 }

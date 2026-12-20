@@ -1,0 +1,104 @@
+name: Build Web (Browser)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-web:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: "3.1.74"
+
+      - name: Build Raylib 5.5 for Web (with ASYNCIFY)
+        run: |
+          git clone --depth 1 --branch 5.5 https://github.com/raysan5/raylib.git /tmp/raylib
+          make -C /tmp/raylib/src PLATFORM=PLATFORM_WEB -j4
+
+      - name: Stage runtime assets
+        run: |
+          mkdir -p /tmp/web_assets/data
+          for jf in dialogues.json lore.json levels.json; do
+            [ -f "data/$jf" ] && cp "data/$jf" "/tmp/web_assets/data/$jf"
+          done
+          for dir in assets confessor/assets confessor/sounds maze/assets monster/assets penalty/assets penalty/sounds rythm/assests; do
+            if [ -d "$dir" ]; then
+              mkdir -p "/tmp/web_assets/$(dirname "$dir")"
+              cp -r "$dir" "/tmp/web_assets/$dir"
+            fi
+          done
+
+      - name: Compile WebAssembly build
+        run: |
+          mkdir -p web_dist
+          em++ -std=c++17 -O2 \
+            -DPLATFORM_WEB \
+            -I/tmp/raylib/src \
+            -I. -Icommon -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug -Ithird_party \
+            main.cpp tutorial.cpp \
+            maze/resources/assets.cpp maze/world/decor.cpp maze/world/maze.cpp \
+            maze/gameplay/physics.cpp maze/loop/section.cpp maze/render/render.cpp \
+            maze/ui/debug.cpp maze/ui/hud.cpp \
+            monster/monster.cpp rythm/rythm.cpp \
+            penalty/core/config.cpp penalty/core/state.cpp penalty/core/util.cpp \
+            penalty/resources/assets.cpp penalty/resources/font.cpp \
+            penalty/world/audio.cpp penalty/world/geometry.cpp penalty/world/navigation.cpp \
+            penalty/gameplay/active.cpp penalty/gameplay/threats.cpp \
+            penalty/loop/update.cpp \
+            penalty/lighting/draw.cpp penalty/lighting/lightmask.cpp penalty/lighting/scene.cpp \
+            penalty/ui/cues.cpp penalty/ui/debug.cpp penalty/ui/hud.cpp \
+            penalty/screens/overlays.cpp \
+            confessor/lore.cpp confessor/notes_save.cpp confessor/confessor.cpp \
+            debug/raygui_impl.cpp debug/rythm_debug.cpp debug/penalty_debug.cpp debug/confessor_debug.cpp \
+            /tmp/raylib/src/libraylib.a \
+            -o web_dist/index.html \
+            --shell-file /tmp/raylib/src/shell.html \
+            --preload-file /tmp/web_assets@/ \
+            -sUSE_GLFW=3 \
+            -sASYNCIFY \
+            -sALLOW_MEMORY_GROWTH=1 \
+            -sINITIAL_MEMORY=134217728 \
+            -sEXPORTED_RUNTIME_METHODS=['requestFullscreen'] \
+            -sSTACK_SIZE=4194304
+
+      - name: Zip web build for sharing
+        run: |
+          cd web_dist && zip -r ../RythmHell-Web.zip .
+
+      - name: Upload RythmHell-Web.zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RythmHell-Web
+          path: RythmHell-Web.zip
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: web_dist
+
+  deploy-pages:
+    needs: build-web
+    if: github.ref == 'refs/heads/main'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
