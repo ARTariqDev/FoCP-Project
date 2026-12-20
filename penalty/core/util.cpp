@@ -59,10 +59,10 @@ const char* entryName(int entry) {
 
 // raylib pan: 1.0 is the left ear, 0.0 the right
 float entryPan(int entry, RoomView current) {
-    if (entryToView(entry) == current) return 0.5f;
-    if (entry == 0) return 0.9f;
-    if (entry == 2) return 0.1f;
-    return 0.5f;
+    if (entryToView(entry) == current) return PAN_CENTER;
+    if (entry == 0) return PAN_LEFT;
+    if (entry == 2) return PAN_RIGHT;
+    return PAN_CENTER;
 }
 
 }

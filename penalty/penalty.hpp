@@ -2,6 +2,7 @@
 #define PENALTY_HPP
 
 #include "raylib.h"
+#include "constants/constants.hpp"
 
 // Night watch penalty, played when the player fails the confessor's quiz.
 // First person view of a dungeon cell: three passages in front, an alcove
@@ -10,6 +11,7 @@
 //
 // Layout:
 //   app/        standalone launcher
+//   constants/  all tunable constants in one file
 //   core/       config, state reset, math helpers
 //   resources/  textures, audio, fonts
 //   world/      door geometry, movement, sound cues
@@ -20,10 +22,6 @@
 //   screens/    intro, jumpscare, retry, dawn
 //
 // Call RenderPenaltyLightMask() before BeginDrawing() and DrawPenalty() inside it.
-
-constexpr int PENALTY_NUM_ENTRIES   = 4;   // left, grate, right, alcove
-constexpr int PENALTY_FACE_VARIANTS = 3;
-constexpr int PENALTY_MAX_PARTICLES = 96;
 
 enum PenaltyOutcome {
     PENALTY_RUNNING = 0,

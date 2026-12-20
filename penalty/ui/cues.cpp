@@ -16,13 +16,13 @@ void drawCues(const PenaltyState& s, const PenaltyAssets* a) {
         if (!t.active || t.status != THREAT_APPROACHING) continue;
 
         float progress = clampf(t.timer / t.breakInDuration, 0.0f, 1.0f);
-        float pulseSpeed = lerpf(4.0f, 14.0f, progress);
+        float pulseSpeed = lerpf(EDGE_PULSE_SLOW, EDGE_PULSE_FAST, progress);
         float pulse = 0.45f + 0.55f * (0.5f + 0.5f * sinf(s.totalElapsed * pulseSpeed + t.jitterSeed));
 
-        if (entryToView(i) == s.currentView && progress > 0.25f) {
+        if (entryToView(i) == s.currentView && progress > EYE_GLINT_PROGRESS) {
             float size = 200.0f;
             Vector2 pos = monsterPos(s, i, progress, &size);
-            Color eye = withAlpha(Color{ 255, 48, 48, 255 }, clampf((progress - 0.25f) / 0.45f, 0.0f, 1.0f) * 0.88f);
+            Color eye = withAlpha(Color{ 255, 48, 48, 255 }, clampf((progress - EYE_GLINT_PROGRESS) / 0.45f, 0.0f, 1.0f) * 0.88f);
             float r = 3.2f + progress * 3.0f;
             DrawCircleV(Vector2{ pos.x - size * 0.11f, pos.y - size * 0.07f }, r, eye);
             DrawCircleV(Vector2{ pos.x + size * 0.11f, pos.y - size * 0.07f }, r, eye);
@@ -31,10 +31,10 @@ void drawCues(const PenaltyState& s, const PenaltyAssets* a) {
         if (entryToView(i) == s.currentView) continue;
 
         // amber at first, red once it's close
-        Color edge = (progress < 0.62f)
+        Color edge = (progress < EDGE_DANGER_PROGRESS)
             ? Color{ 225, 175, 95, (unsigned char)(140.0f * pulse * (0.45f + progress * 0.55f)) }
             : Color{ 238, 48, 48, (unsigned char)(225.0f * pulse) };
-        bool showKey = progress > 0.28f;
+        bool showKey = progress > EDGE_KEY_PROGRESS;
 
         switch (i) {
             case 0:

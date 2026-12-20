@@ -22,15 +22,15 @@ void drawDebug(const PenaltyState& s, const PenaltyAssets* a) {
         ms.currentView = VIEW_CELL;
         ms.pendingView = VIEW_CELL;
         for (int i = 0; i < PENALTY_NUM_ENTRIES; i++) ms.threats[i] = GuiltThreat{};
-        playSfx(a, a->sfxDawnChime, 0.9f, 0.5f);
+        playSfx(a, a->sfxDawnChime, VOL_DAWN_CHIME, PAN_CENTER);
     } else if (act.triggerJumpscare) {
         ms.phase = PENALTY_PHASE_JUMPSCARE;
         ms.phaseTimer = 0.0f;
         ms.jumpscareVariant = 0;
         ms.jumpscareEntry = 0;
-        ms.screenShakeTimer = 1.45f;
-        ms.screenShakeIntensity = 28.0f;
-        playSfx(a, a->sfxJumpscare, 0.98f, 0.5f);
+        ms.screenShakeTimer = SHAKE_JUMPSCARE_SEC;
+        ms.screenShakeIntensity = SHAKE_JUMPSCARE_POWER;
+        playSfx(a, a->sfxJumpscare, VOL_JUMPSCARE, PAN_CENTER);
     } else if (act.forceSpawn) {
         trySpawnThreat(ms, a);
     } else if (act.toggleFreeze) {

@@ -31,7 +31,7 @@ Rectangle   backBar(int sw, int sh);
 void        switchView(PenaltyState& s, const PenaltyAssets* a, RoomView target);
 bool        updateNavigation(PenaltyState& s, const PenaltyAssets* a);
 void        playSfx(const PenaltyAssets* a, Sound snd, float volume, float pan, float pitch = 1.0f);
-void        setCue(PenaltyState& s, const char* msg, Color col, float seconds = 2.0f);
+void        setCue(PenaltyState& s, const char* msg, Color col, float seconds = CUE_DEFAULT_SEC);
 void        playApproachCue(PenaltyState& s, const PenaltyAssets* a, int entry, float intensity);
 
 // gameplay/

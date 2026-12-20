@@ -6,7 +6,7 @@ void switchView(PenaltyState& s, const PenaltyAssets* a, RoomView target) {
     if (s.currentView == target && s.pendingView == target) return;
     s.pendingView = target;
     s.viewTransitionTimer = s.viewTransitionMax;
-    playSfx(a, a->sfxDoorMove, 0.55f, 0.5f, randf(0.92f, 1.08f));
+    playSfx(a, a->sfxDoorMove, VOL_DOOR_MOVE, PAN_CENTER, randf(0.92f, 1.08f));
 }
 
 // toggles between a passage and the cell
@@ -17,7 +17,7 @@ static void toggle(PenaltyState& s, const PenaltyAssets* a, RoomView view) {
 // Keyboard and mouse movement between views. Returns true if the left click
 // was used for moving, so it doesn't also fire the flashlight.
 bool updateNavigation(PenaltyState& s, const PenaltyAssets* a) {
-    if (s.viewTransitionTimer > 0.02f) return false;
+    if (s.viewTransitionTimer > VIEW_INPUT_LOCK_SEC) return false;
 
     bool ctrlHeld = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     if (IsKeyPressed(KEY_A) || IsKeyPressed(KEY_LEFT))       toggle(s, a, VIEW_LEFT_CORRIDOR);

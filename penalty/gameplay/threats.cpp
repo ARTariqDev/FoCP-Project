@@ -11,13 +11,13 @@ void spawnParticles(PenaltyState& s, Vector2 origin, int count, Color col) {
         if (p.active) continue;
 
         float angle = randf(0.0f, 6.2832f);
-        float speed = randf(65.0f, 290.0f);
+        float speed = randf(PARTICLE_SPEED_MIN, PARTICLE_SPEED_MAX);
         p.active  = true;
         p.pos     = origin;
         p.vel     = Vector2{ cosf(angle) * speed, sinf(angle) * speed };
-        p.maxLife = randf(0.28f, 0.72f);
+        p.maxLife = randf(PARTICLE_LIFE_MIN, PARTICLE_LIFE_MAX);
         p.life    = p.maxLife;
-        p.size    = randf(3.0f, 7.5f);
+        p.size    = randf(PARTICLE_SIZE_MIN, PARTICLE_SIZE_MAX);
         p.color   = col;
         made++;
     }
@@ -44,7 +44,7 @@ void trySpawnThreat(PenaltyState& s, const PenaltyAssets* a) {
     }
     if (nFree == 0) return;
 
-    int entry = (nHidden > 0 && GetRandomValue(0, 100) < 82)
+    int entry = (nHidden > 0 && GetRandomValue(0, 100) < HIDDEN_SPAWN_CHANCE_PCT)
         ? hidden[GetRandomValue(0, nHidden - 1)]
         : free[GetRandomValue(0, nFree - 1)];
 
@@ -55,7 +55,7 @@ void trySpawnThreat(PenaltyState& s, const PenaltyAssets* a) {
     t.entryIndex      = entry;
     t.variant         = GetRandomValue(0, PENALTY_FACE_VARIANTS - 1);
     t.breakInDuration = randf(s.config.breakInDurationMin, s.config.breakInDurationMax);
-    t.repelDuration   = 0.55f;
+    t.repelDuration   = REPEL_ANIM_DURATION;
     t.jitterSeed      = randf(0.0f, 100.0f);
 
     playApproachCue(s, a, entry, 0.25f);
@@ -64,17 +64,17 @@ void trySpawnThreat(PenaltyState& s, const PenaltyAssets* a) {
 // Only the passage the player is currently looking down can be hit.
 void triggerFlash(PenaltyState& s, const PenaltyAssets* a) {
     if (s.flashCooldownTimer > 0.0f) {
-        playSfx(a, a->sfxEmptyClick, 0.6f, 0.5f);
+        playSfx(a, a->sfxEmptyClick, VOL_EMPTY_CLICK, PAN_CENTER);
         return;
     }
 
     s.flashCooldownTimer   = s.config.flashCooldown;
     s.flashVisualTimer     = s.flashVisualMax;
-    s.flashGlareAlpha      = 0.28f;
+    s.flashGlareAlpha      = FLASH_GLARE_START;
     s.flashesFired++;
-    s.screenShakeTimer     = 0.11f;
-    s.screenShakeIntensity = 4.5f;
-    playSfx(a, a->sfxFlashBurst, 0.85f, 0.5f, randf(0.96f, 1.04f));
+    s.screenShakeTimer     = SHAKE_FLASH_SEC;
+    s.screenShakeIntensity = SHAKE_FLASH_POWER;
+    playSfx(a, a->sfxFlashBurst, VOL_FLASH_BURST, PAN_CENTER, randf(0.96f, 1.04f));
 
     if (s.currentView == VIEW_CELL) return;
     GuiltThreat& t = s.threats[s.currentView - 1];
@@ -86,19 +86,19 @@ void triggerFlash(PenaltyState& s, const PenaltyAssets* a) {
 
     float dx = s.beamPos.x - pos.x;
     float dy = s.beamPos.y - pos.y;
-    float reach = s.config.burstBeamRadius * 0.96f + size * 0.45f;
+    float reach = s.config.burstBeamRadius * FLASH_HIT_BEAM_MULT + size * FLASH_HIT_SIZE_MULT;
     if (sqrtf(dx * dx + dy * dy) > reach) return;
 
     t.status = THREAT_REPELLED;
     t.timer  = 0.0f;
     s.facesRepelled++;
-    s.screenShakeTimer     = 0.20f;
-    s.screenShakeIntensity = 8.0f;
+    s.screenShakeTimer     = SHAKE_REPEL_SEC;
+    s.screenShakeIntensity = SHAKE_REPEL_POWER;
 
-    spawnParticles(s, pos, 28, Color{ 255, 240, 200, 235 });
-    spawnParticles(s, pos, 14, Color{ 200, 42, 42, 220 });
-    playSfx(a, a->sfxRepelShriek, 0.9f, 0.5f, randf(0.94f, 1.08f));
-    setCue(s, "[IT SHRIEKS AND RETREATS INTO THE SHADOWS!]", Color{ 170, 240, 185, 255 }, 1.4f);
+    spawnParticles(s, pos, PARTICLE_REPEL_LIGHT, Color{ 255, 240, 200, 235 });
+    spawnParticles(s, pos, PARTICLE_REPEL_BLOOD, Color{ 200, 42, 42, 220 });
+    playSfx(a, a->sfxRepelShriek, VOL_REPEL_SHRIEK, PAN_CENTER, randf(0.94f, 1.08f));
+    setCue(s, "[IT SHRIEKS AND RETREATS INTO THE SHADOWS!]", Color{ 170, 240, 185, 255 }, CUE_REPEL_SEC);
 }
 
 }

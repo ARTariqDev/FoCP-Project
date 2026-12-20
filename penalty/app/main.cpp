@@ -6,14 +6,14 @@
 
 using penalty::drawCenteredText;
 using penalty::drawUiText;
+using penalty::WIN_WIDTH;
+using penalty::WIN_HEIGHT;
+using penalty::TARGET_FPS;
+using penalty::STANDALONE_MAX_LEVEL;
 
 namespace {
 
 enum Screen { MENU, PLAYING };
-
-const int WIDTH      = 1280;
-const int HEIGHT     = 720;
-const int LAST_LEVEL = 8;
 
 void drawMenu(const PenaltyAssets& assets, int level, int cleared) {
     ClearBackground(Color{ 10, 10, 14, 255 });
@@ -21,9 +21,9 @@ void drawMenu(const PenaltyAssets& assets, int level, int cleared) {
     if (assets.hasViewTexture[VIEW_CELL]) {
         Texture2D bg = assets.viewTextures[VIEW_CELL];
         DrawTexturePro(bg, Rectangle{ 0, 0, (float)bg.width, (float)bg.height },
-                       Rectangle{ 0, 0, WIDTH, HEIGHT }, Vector2{ 0, 0 }, 0.0f, Color{ 95, 92, 100, 255 });
+                       Rectangle{ 0, 0, (float)WIN_WIDTH, (float)WIN_HEIGHT }, Vector2{ 0, 0 }, 0.0f, Color{ 95, 92, 100, 255 });
     }
-    DrawRectangle(0, 0, WIDTH, HEIGHT, Color{ 8, 8, 12, 155 });
+    DrawRectangle(0, 0, WIN_WIDTH, WIN_HEIGHT, Color{ 8, 8, 12, 155 });
 
     drawCenteredText(&assets, "RYTHM HELL", 62.0f, 64.0f, Color{ 230, 56, 56, 255 }, true);
     drawCenteredText(&assets, "DUNGEON NIGHT WATCH PENALTY", 136.0f, 24.0f, Color{ 230, 218, 200, 255 });
@@ -35,7 +35,7 @@ void drawMenu(const PenaltyAssets& assets, int level, int cleared) {
     // preview of what this level will be like
     PenaltyConfig cfg = GetPenaltyConfigForLevel(level);
     const char* tier = (level <= 2) ? "EARLY" : (level <= 4) ? "MID" : "LATE";
-    Rectangle card = { (WIDTH - 680) / 2.0f, 216.0f, 680.0f, 250.0f };
+    Rectangle card = { (WIN_WIDTH - 680) / 2.0f, 216.0f, 680.0f, 250.0f };
     DrawRectangleRec(card, Color{ 14, 14, 20, 225 });
     DrawRectangleLinesEx(card, 2.0f, Color{ 125, 78, 72, 220 });
 
@@ -60,15 +60,15 @@ void drawMenu(const PenaltyAssets& assets, int level, int cleared) {
 }
 
 int main() {
-    InitWindow(WIDTH, HEIGHT, "Rythm Hell - Night Watch Penalty");
+    InitWindow(WIN_WIDTH, WIN_HEIGHT, "Rythm Hell - Night Watch Penalty");
     SetExitKey(KEY_NULL);
-    SetTargetFPS(60);
+    SetTargetFPS(TARGET_FPS);
     InitAudioDevice();
 
     PenaltyAssets assets = {};
     LoadPenaltyAssets(&assets);
     PenaltyState penalty = {};
-    InitPenalty(&penalty, 1, WIDTH, HEIGHT);
+    InitPenalty(&penalty, 1, WIN_WIDTH, WIN_HEIGHT);
 
     Screen screen = MENU;
     int level = 1;
@@ -77,9 +77,9 @@ int main() {
 
     while (!WindowShouldClose() && !quit) {
         if (screen == MENU) {
-            if (IsKeyPressed(KEY_LEFT)  || IsKeyPressed(KEY_A)) level = (level > 1) ? level - 1 : LAST_LEVEL;
-            if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) level = (level < LAST_LEVEL) ? level + 1 : 1;
-            for (int k = 1; k <= LAST_LEVEL; k++) {
+            if (IsKeyPressed(KEY_LEFT)  || IsKeyPressed(KEY_A)) level = (level > 1) ? level - 1 : STANDALONE_MAX_LEVEL;
+            if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) level = (level < STANDALONE_MAX_LEVEL) ? level + 1 : 1;
+            for (int k = 1; k <= STANDALONE_MAX_LEVEL; k++) {
                 if (IsKeyPressed(KEY_ZERO + k)) level = k;
             }
 
@@ -94,7 +94,7 @@ int main() {
             PenaltyOutcome result = UpdatePenalty(&penalty, &assets, GetFrameTime());
             if (result == PENALTY_SURVIVED) {
                 cleared = level;
-                if (level < LAST_LEVEL) level++;
+                if (level < STANDALONE_MAX_LEVEL) level++;
                 screen = MENU;
             } else if (result == PENALTY_EXIT_TO_MENU) {
                 screen = MENU;

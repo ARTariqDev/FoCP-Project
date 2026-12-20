@@ -6,7 +6,8 @@ namespace penalty {
 
 static void drawIntro(const PenaltyState& s, const PenaltyAssets* a) {
     float h = s.screenHeight * 0.5f;
-    float fade = (s.phaseTimer > 1.8f) ? clampf(1.0f - (s.phaseTimer - 1.8f) / 0.5f, 0.0f, 1.0f) : 1.0f;
+    float fadeSpan = INTRO_DURATION - INTRO_FADE_START;
+    float fade = (s.phaseTimer > INTRO_FADE_START) ? clampf(1.0f - (s.phaseTimer - INTRO_FADE_START) / fadeSpan, 0.0f, 1.0f) : 1.0f;
     DrawRectangle(0, 0, s.screenWidth, s.screenHeight, withAlpha(Color{ 6, 5, 8, 228 }, fade));
 
     drawCenteredText(a, "THE CONFESSOR CASTS YOU INTO THE DUNGEON", h - 88.0f, 40.0f,
@@ -23,11 +24,11 @@ static void drawJumpscare(const PenaltyState& s, const PenaltyAssets* a) {
     int sw = s.screenWidth;
     int sh = s.screenHeight;
 
-    bool strobe = ((int)(s.phaseTimer * 28.0f) % 2 == 0);
+    bool strobe = ((int)(s.phaseTimer * JUMPSCARE_STROBE_HZ) % 2 == 0);
     DrawRectangle(0, 0, sw, sh, strobe ? Color{ 130, 10, 14, 255 } : Color{ 8, 5, 8, 255 });
 
     // the image lunges at the screen in the first quarter second
-    float scale = lerpf(0.65f, 1.22f, clampf(s.phaseTimer / 0.24f, 0.0f, 1.0f));
+    float scale = lerpf(JUMPSCARE_SCALE_START, JUMPSCARE_SCALE_END, clampf(s.phaseTimer / JUMPSCARE_LUNGE_SEC, 0.0f, 1.0f));
     float w = sw * scale;
     float h = sh * scale;
 
@@ -68,7 +69,7 @@ static void drawRetry(const PenaltyState& s, const PenaltyAssets* a) {
 
 static void drawVictory(const PenaltyState& s, const PenaltyAssets* a) {
     float h = s.screenHeight * 0.5f;
-    float alpha = clampf(s.phaseTimer / 0.8f, 0.0f, 1.0f);
+    float alpha = clampf(s.phaseTimer / VICTORY_FADE_SEC, 0.0f, 1.0f);
     DrawRectangle(0, 0, s.screenWidth, s.screenHeight, withAlpha(Color{ 18, 18, 22, 170 }, alpha));
 
     drawCenteredText(a, "6:00 AM", h - 126.0f, 72.0f, withAlpha(Color{ 255, 236, 170, 255 }, alpha), true);

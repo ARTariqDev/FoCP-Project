@@ -14,15 +14,15 @@ void updateEffects(PenaltyState& s, float dt) {
 
     float nx = clampf(mouse.x / s.screenWidth  * 2.0f - 1.0f, -1.0f, 1.0f);
     float ny = clampf(mouse.y / s.screenHeight * 2.0f - 1.0f, -1.0f, 1.0f);
-    float follow = clampf(dt * 8.0f, 0.0f, 1.0f);
-    s.lookOffset.x = lerpf(s.lookOffset.x, -nx * 16.0f, follow);
-    s.lookOffset.y = lerpf(s.lookOffset.y, -ny * 9.0f, follow);
+    float follow = clampf(dt * PARALLAX_FOLLOW_SPEED, 0.0f, 1.0f);
+    s.lookOffset.x = lerpf(s.lookOffset.x, -nx * PARALLAX_MAX_X, follow);
+    s.lookOffset.y = lerpf(s.lookOffset.y, -ny * PARALLAX_MAX_Y, follow);
 
-    s.ambientFlicker = 0.95f + 0.05f * sinf(s.totalElapsed * 20.0f) * cosf(s.totalElapsed * 6.3f);
+    s.ambientFlicker = FLICKER_BASE + FLICKER_AMP * sinf(s.totalElapsed * FLICKER_FREQ_A) * cosf(s.totalElapsed * FLICKER_FREQ_B);
 
     if (s.flashCooldownTimer > 0.0f) s.flashCooldownTimer = clampf(s.flashCooldownTimer - dt, 0.0f, s.config.flashCooldown);
     if (s.flashVisualTimer > 0.0f)   s.flashVisualTimer   = clampf(s.flashVisualTimer - dt, 0.0f, s.flashVisualMax);
-    if (s.flashGlareAlpha > 0.0f)    s.flashGlareAlpha    = clampf(s.flashGlareAlpha - dt * 1.45f, 0.0f, 1.0f);
+    if (s.flashGlareAlpha > 0.0f)    s.flashGlareAlpha    = clampf(s.flashGlareAlpha - dt * FLASH_GLARE_FADE_SPEED, 0.0f, 1.0f);
     if (s.audioCueTimer > 0.0f)      s.audioCueTimer      = clampf(s.audioCueTimer - dt, 0.0f, 5.0f);
 
     if (s.screenShakeTimer > 0.0f) {
@@ -52,8 +52,8 @@ void updateParticles(PenaltyState& s, float dt) {
 
         p.pos.x += p.vel.x * dt;
         p.pos.y += p.vel.y * dt;
-        p.vel.x *= 1.0f - dt * 3.2f;
-        p.vel.y *= 1.0f - dt * 3.2f;
+        p.vel.x *= 1.0f - dt * PARTICLE_DRAG;
+        p.vel.y *= 1.0f - dt * PARTICLE_DRAG;
     }
 }
 
@@ -66,7 +66,7 @@ bool confirmPressed() {
 PenaltyOutcome UpdatePenalty(PenaltyState* state, const PenaltyAssets* assets, float dt) {
     if (state == nullptr) return PENALTY_RUNNING;
     PenaltyState& s = *state;
-    if (dt > 0.05f) dt = 0.05f;   // don't let a lag spike skip through the whole game
+    if (dt > MAX_FRAME_DT) dt = MAX_FRAME_DT;   // don't let a lag spike skip through the whole game
 
     s.totalElapsed += dt;
     s.phaseTimer   += dt;
@@ -83,7 +83,7 @@ PenaltyOutcome UpdatePenalty(PenaltyState* state, const PenaltyAssets* assets, f
 
     switch (s.phase) {
         case PENALTY_PHASE_INTRO:
-            if (s.phaseTimer >= 2.3f || (confirmPressed() && s.phaseTimer >= 0.35f)) {
+            if (s.phaseTimer >= INTRO_DURATION || (confirmPressed() && s.phaseTimer >= INTRO_SKIP_DELAY)) {
                 s.phase = PENALTY_PHASE_ACTIVE;
                 s.phaseTimer = 0.0f;
             }
@@ -94,20 +94,20 @@ PenaltyOutcome UpdatePenalty(PenaltyState* state, const PenaltyAssets* assets, f
             break;
 
         case PENALTY_PHASE_JUMPSCARE:
-            if (s.phaseTimer >= 1.45f) {
+            if (s.phaseTimer >= JUMPSCARE_DURATION) {
                 s.phase = PENALTY_PHASE_RETRY;
                 s.phaseTimer = 0.0f;
             }
             break;
 
         case PENALTY_PHASE_RETRY:
-            if (s.phaseTimer >= 0.4f && (confirmPressed() || IsKeyPressed(KEY_R))) {
+            if (s.phaseTimer >= RETRY_INPUT_DELAY && (confirmPressed() || IsKeyPressed(KEY_R))) {
                 ResetPenalty(&s, s.config.level);
             }
             break;
 
         case PENALTY_PHASE_VICTORY:
-            if (s.phaseTimer >= 0.9f && confirmPressed()) return PENALTY_SURVIVED;
+            if (s.phaseTimer >= VICTORY_INPUT_DELAY && confirmPressed()) return PENALTY_SURVIVED;
             break;
     }
 

@@ -14,19 +14,19 @@ void RenderPenaltyLightMask(const PenaltyState* state) {
 
     // a bit brighter in the cell than in the passages
     bool inCell = (s.currentView == VIEW_CELL);
-    float ambR = inCell ? 68.0f : 40.0f;
-    float ambG = inCell ? 65.0f : 38.0f;
-    float ambB = inCell ? 78.0f : 50.0f;
+    float ambR = inCell ? AMBIENT_CELL_R : AMBIENT_PASSAGE_R;
+    float ambG = inCell ? AMBIENT_CELL_G : AMBIENT_PASSAGE_G;
+    float ambB = inCell ? AMBIENT_CELL_B : AMBIENT_PASSAGE_B;
 
     if (s.phase == PENALTY_PHASE_VICTORY) {
-        float dawn = clampf(s.phaseTimer / 1.5f, 0.0f, 1.0f);
-        ambR = lerpf(ambR, 238.0f, dawn);
-        ambG = lerpf(ambG, 218.0f, dawn);
-        ambB = lerpf(ambB, 192.0f, dawn);
+        float dawn = clampf(s.phaseTimer / DAWN_FADE_SEC, 0.0f, 1.0f);
+        ambR = lerpf(ambR, AMBIENT_DAWN_R, dawn);
+        ambG = lerpf(ambG, AMBIENT_DAWN_G, dawn);
+        ambB = lerpf(ambB, AMBIENT_DAWN_B, dawn);
     } else if (flashSq > 0.01f) {
-        ambR += 70.0f * flashSq;
-        ambG += 65.0f * flashSq;
-        ambB += 58.0f * flashSq;
+        ambR += FLASH_BOUNCE_R * flashSq;
+        ambG += FLASH_BOUNCE_G * flashSq;
+        ambB += FLASH_BOUNCE_B * flashSq;
     }
 
     BeginTextureMode(s.lightMask);
@@ -38,11 +38,11 @@ void RenderPenaltyLightMask(const PenaltyState* state) {
             Vector2 aim = { s.beamPos.x + s.currentShakeOffset.x, s.beamPos.y + s.currentShakeOffset.y };
 
             // normal flashlight, dimmer while recharging
-            float k = (s.flashCooldownTimer > 0.0f ? 0.72f : 0.94f) * s.ambientFlicker;
-            drawGlow(aim, s.config.dimBeamRadius * 1.28f,
+            float k = (s.flashCooldownTimer > 0.0f ? DIM_BEAM_RECHARGE_BRIGHT : DIM_BEAM_READY_BRIGHT) * s.ambientFlicker;
+            drawGlow(aim, s.config.dimBeamRadius * DIM_OUTER_SCALE,
                      Color{ (unsigned char)(165 * k), (unsigned char)(155 * k), (unsigned char)(126 * k), 255 },
                      Color{ 0, 0, 0, 0 });
-            drawGlow(aim, s.config.dimBeamRadius * 0.65f,
+            drawGlow(aim, s.config.dimBeamRadius * DIM_INNER_SCALE,
                      Color{ (unsigned char)(135 * k), (unsigned char)(128 * k), (unsigned char)(105 * k), 255 },
                      Color{ 0, 0, 0, 0 });
 

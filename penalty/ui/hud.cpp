@@ -87,7 +87,7 @@ static void drawTopBar(const PenaltyState& s, const PenaltyAssets* a) {
 static void drawSubtitle(const PenaltyState& s, const PenaltyAssets* a) {
     if (s.audioCueTimer <= 0.01f) return;
 
-    float alpha = clampf(s.audioCueTimer / 0.45f, 0.0f, 1.0f);
+    float alpha = clampf(s.audioCueTimer / CUE_FADE_SEC, 0.0f, 1.0f);
     float w = measureUiText(a, s.audioCueText, 20.0f);
     float x = (s.screenWidth - w) * 0.5f - 16.0f;
     DrawRectangle((int)x, 66, (int)w + 32, 32, withAlpha(Color{ 10, 10, 14, 195 }, alpha));
@@ -97,7 +97,7 @@ static void drawSubtitle(const PenaltyState& s, const PenaltyAssets* a) {
 
 void drawHud(const PenaltyState& s, const PenaltyAssets* a) {
     if (s.phase == PENALTY_PHASE_ACTIVE) {
-        if (s.viewTransitionTimer <= 0.02f) {
+        if (s.viewTransitionTimer <= VIEW_INPUT_LOCK_SEC) {
             drawNavPrompts(s, a);
             drawReticle(s);
         }

@@ -21,7 +21,7 @@ void setCue(PenaltyState& s, const char* msg, Color col, float seconds) {
 
 void playApproachCue(PenaltyState& s, const PenaltyAssets* a, int entry, float intensity) {
     float pan = entryPan(entry, s.currentView);
-    float vol = 0.58f + 0.34f * intensity;
+    float vol = VOL_APPROACH_BASE + VOL_APPROACH_SCALE * intensity;
     Color amber = { 235, 185, 115, 255 };
 
     switch (entry) {

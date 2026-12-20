@@ -11,26 +11,26 @@ Vector2 monsterPos(const PenaltyState& s, int entry, float progress, float* size
     float depth = p * p * 0.42f + p * 0.58f;   // eases in so it grows faster near the end
 
     Vector2 pos = { sw * 0.5f, sh * 0.5f };
-    float sz = lerpf(145.0f, 520.0f, depth);
+    float sz = lerpf(MONSTER_SIZE_FAR, MONSTER_SIZE_NEAR, depth);
 
     switch (entry) {
         case 0:   // left corridor, the tunnel vanishes a bit right of centre
             pos.x = lerpf(sw * 0.60f, sw * 0.52f, depth);
             pos.y = lerpf(sh * 0.48f, sh * 0.54f, depth);
-            sz    = lerpf(140.0f, 520.0f, depth);
+            sz    = lerpf(MONSTER_SIZE_FAR - 5.0f, MONSTER_SIZE_NEAR, depth);
             break;
         case 1:   // behind the iron grate
             pos.y = lerpf(sh * 0.46f, sh * 0.52f, depth);
-            sz    = lerpf(165.0f, 500.0f, depth);
+            sz    = lerpf(MONSTER_SIZE_FAR + 20.0f, MONSTER_SIZE_NEAR - 20.0f, depth);
             break;
         case 2:   // right catacomb, tunnel is left of centre
             pos.x = lerpf(sw * 0.34f, sw * 0.48f, depth);
             pos.y = lerpf(sh * 0.48f, sh * 0.54f, depth);
-            sz    = lerpf(140.0f, 520.0f, depth);
+            sz    = lerpf(MONSTER_SIZE_FAR - 5.0f, MONSTER_SIZE_NEAR, depth);
             break;
         default:  // rear alcove
             pos.y = lerpf(sh * 0.44f, sh * 0.51f, depth);
-            sz    = lerpf(160.0f, 530.0f, depth);
+            sz    = lerpf(MONSTER_SIZE_FAR + 15.0f, MONSTER_SIZE_NEAR + 10.0f, depth);
             break;
     }
 

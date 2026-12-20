@@ -9,9 +9,9 @@ static void drawBackground(const PenaltyState& s, const PenaltyAssets* a) {
     float sh = (float)s.screenHeight;
 
     // drawn a little larger than the window so the parallax never shows an edge
-    Rectangle dst = { -34.0f + s.lookOffset.x + s.currentShakeOffset.x,
-                      -22.0f + s.lookOffset.y + s.currentShakeOffset.y,
-                      sw + 68.0f, sh + 44.0f };
+    Rectangle dst = { -BG_OVERSCAN_X + s.lookOffset.x + s.currentShakeOffset.x,
+                      -BG_OVERSCAN_Y + s.lookOffset.y + s.currentShakeOffset.y,
+                      sw + BG_OVERSCAN_X * 2.0f, sh + BG_OVERSCAN_Y * 2.0f };
 
     int v = (int)s.currentView;
     if (a != nullptr && a->hasViewTexture[v]) {
@@ -34,8 +34,8 @@ static void drawPeekingFaces(const PenaltyState& s, const PenaltyAssets* a) {
         if (!t.active || t.status != THREAT_APPROACHING || !a->hasFaceTexture[t.variant]) continue;
 
         float progress = clampf(t.timer / t.breakInDuration, 0.0f, 1.0f);
-        if (progress < 0.35f) continue;
-        float vis = (progress - 0.35f) / 0.65f;
+        if (progress < PEEK_START_PROGRESS) continue;
+        float vis = (progress - PEEK_START_PROGRESS) / (1.0f - PEEK_START_PROGRESS);
 
         Rectangle zone = cellHotspot(e, s.screenWidth, s.screenHeight);
         float cx = zone.x + zone.width * (e == 0 ? 0.62f : e == 2 ? 0.38f : 0.50f) + s.lookOffset.x;
@@ -70,7 +70,7 @@ static void drawFaceInPassage(const PenaltyState& s, const PenaltyAssets* a) {
     Vector2 pos = monsterPos(s, entry, progress, &size);
 
     // shakes more the closer it gets
-    float jitter = repelled ? 14.0f : 1.5f + progress * 4.2f;
+    float jitter = repelled ? MONSTER_JITTER_REPEL : MONSTER_JITTER_BASE + progress * MONSTER_JITTER_GROWTH;
     pos.x += sinf(s.totalElapsed * 38.0f + t.jitterSeed) * jitter;
     pos.y += cosf(s.totalElapsed * 47.0f + t.jitterSeed) * jitter * 0.65f;
 

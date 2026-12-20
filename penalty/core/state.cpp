@@ -24,7 +24,7 @@ void ResetPenalty(PenaltyState* s, int level) {
     s->currentView         = VIEW_CELL;
     s->pendingView         = VIEW_CELL;
     s->viewTransitionTimer = 0.0f;
-    s->viewTransitionMax   = 0.14f;
+    s->viewTransitionMax   = penalty::VIEW_SWITCH_SEC;
 
     s->phaseTimer          = 0.0f;
     s->shiftTimeRemaining  = s->config.shiftDuration;
@@ -37,7 +37,7 @@ void ResetPenalty(PenaltyState* s, int level) {
     s->beamPos             = Vector2{ s->screenWidth * 0.5f, s->screenHeight * 0.5f };
     s->flashCooldownTimer  = 0.0f;
     s->flashVisualTimer    = 0.0f;
-    s->flashVisualMax      = 0.30f;
+    s->flashVisualMax      = penalty::FLASH_VISUAL_SEC;
     s->flashGlareAlpha     = 0.0f;
     s->ambientFlicker      = 1.0f;
 
@@ -45,7 +45,7 @@ void ResetPenalty(PenaltyState* s, int level) {
     s->screenShakeIntensity = 0.0f;
     s->currentShakeOffset   = Vector2{ 0.0f, 0.0f };
     s->heartbeatTimer       = 0.0f;
-    s->ambientLoopTimer     = 0.1f;
+    s->ambientLoopTimer     = penalty::AMBIENT_FIRST_DELAY;
     s->jumpscareVariant     = 0;
     s->jumpscareEntry       = 0;
 
@@ -56,7 +56,7 @@ void ResetPenalty(PenaltyState* s, int level) {
     for (int i = 0; i < PENALTY_NUM_ENTRIES; i++)  s->threats[i]   = GuiltThreat{};
     for (int i = 0; i < PENALTY_MAX_PARTICLES; i++) s->particles[i] = PenaltyParticle{};
 
-    s->nextSpawnTimer = 2.0f;
+    s->nextSpawnTimer = penalty::FIRST_SPAWN_DELAY;
 }
 
 void CleanupPenalty(PenaltyState* s) {
