@@ -70,10 +70,10 @@ GitHub Actions workflows in `.github/workflows/` automatically build shareable p
 
 - **Main Menu (`RYTHM HELL`):** Launching `rythm_hell` opens a pitch-black title screen with `NEW GAME`, `LOAD GAME`, `TUTORIAL`, and `EXIT`, plus your overall best time across completed levels.
 - **Retro Pixel Style & Transitions:** All screens share a crisp Undertale/Omori-style bitmap pixel font (`assets/pixel_font.fnt` + `assets/pixel_font.png` loaded with nearest-neighbor scaling), sharp double-bordered pixel boxes, and smooth black fade-in/fade-out transitions between sequences.
-- **Automatic Saving (`level.json`, `notes.json`, `highscores.json`):**
-  - `level.json` saves `last_completed_level` after each cleared level.
-  - `notes.json` saves `collected_notes`, `confessed_levels`, and `penalty_revealed_levels` (reset when starting a `NEW GAME`).
-  - `highscores.json` saves your fastest completion time per level (`level_best_times`) and your `overall_best_time` (the sum of all 10 level best times once all 10 are cleared). **High scores always persist, even when starting a `NEW GAME`.**
+- **Automatic Saving (`data/level.json`, `data/notes.json`, `data/highscores.json`):**
+  - `data/level.json` saves `last_completed_level` after each cleared level.
+  - `data/notes.json` saves `collected_notes`, `confessed_levels`, and `penalty_revealed_levels` (reset when starting a `NEW GAME`).
+  - `data/highscores.json` saves your fastest completion time per level (`level_best_times`) and your `overall_best_time` (the sum of all 10 level best times once all 10 are cleared). **High scores always persist, even when starting a `NEW GAME`.**
 - **Opening Confrontation & Tutorials:** Every `NEW GAME` starts with The Confessor's opening confrontation (skippable with `TAB`/`ESC`), followed by just-in-time visual tutorials (`tutorial.cpp`) the first time you enter the Maze, Rhythm Ritual, and Night Watch Penalty in that run. A full 3-page `TUTORIAL` is also available anytime from the Main Menu or Pause Menu.
 - **Pause & Exit Menu:** Press `ESC` or `P` (or click the top-right pause button) during maze gameplay to freeze the game and resume, open the tutorial, restart the level, return to the Main Menu, or exit the game.
 - **Unified Debug Mode (`Ctrl + Q` / `F1`):** Every section (`Maze`, `Rhythm`, `Penalty`, `Confessor`) has a debug toggle on `Ctrl + Q` (and `F1` as a quick alias). Rhythm, Penalty, and Confessor debug panels live together in the `debug/` folder.
@@ -88,13 +88,13 @@ The game is divided into distinct modules connected through the root `main.cpp` 
 
 The first module. The goal of the maze is to avoid the "Stalker", unlock `N` compulsory chests along the way, and escape through the outer-perimeter exit as fast as possible. Across 10 levels, `N` follows `(level + 1) / 2` (`1, 1, 2, 2, 3, 3, 4, 4, 5, 5` — 1 chest on Levels 1-2 up to 5 chests on Levels 9-10).
 
-In the full game, keys are not free pickups. Reaching a chest pauses the maze and opens a red pixel-art ritual prompt; press `Enter` or `Space` to start the Rhythm Challenge (Module 2), or `Esc` to leave it for later. Passing (>= 50% hits) awards the key and saves 2-3 torn lore papers (`3` on Levels 1-2, `2` per chest on Levels 3-10) in `notes.json`. Failing alerts the Stalker to that exact chest tile once the maze resumes.
+In the full game, keys are not free pickups. Reaching a chest pauses the maze and opens a red pixel-art ritual prompt; press `Enter` or `Space` to start the Rhythm Challenge (Module 2), or `Esc` to leave it for later. Passing (>= 50% hits) awards the key and saves 2-3 torn lore papers (`3` on Levels 1-2, `2` per chest on Levels 3-10) in `data/notes.json`. Failing alerts the Stalker to that exact chest tile once the maze resumes.
 
 ### Player Mechanics
 
 - **Walk & Sprint:** Move with the Arrow Keys and hold `Shift` to sprint. Running drains a stamina bar (which refills when walking or standing still; hitting 0 causes temporary exhaustion until stamina recovers to 25%).
 - **Spacebar Lures:** Press `Space` to drop a wind-up bell lure on your current tile. It rings for 5.0 seconds, drawing the Stalker to that tile and holding it there. Lure count scales from 3 (Levels 1-2) up to 7 (Levels 9-10).
-- **Stopwatch & Best Times:** There is no countdown timer or timeout death. The HUD tracks elapsed maze time (`MM:SS`) alongside your `BEST` time for the current level. Clearing a level updates `highscores.json` if you beat your previous record. Getting caught by the Stalker triggers a full-screen jumpscare and lets you retry the current level.
+- **Stopwatch & Best Times:** There is no countdown timer or timeout death. The HUD tracks elapsed maze time (`MM:SS`) alongside your `BEST` time for the current level. Clearing a level updates `data/highscores.json` if you beat your previous record. Getting caught by the Stalker triggers a full-screen jumpscare and lets you retry the current level.
 
 ### Maze Generation
 
@@ -121,13 +121,13 @@ The Stalker evaluates its 4 primary states every frame in strict priority order:
 
 ### How the code is organized
 
-- **`main.cpp` (project root):** Sets up the shared Raylib window and audio device, draws the pitch-black Main Menu (with persistent overall best time), manages `level.json`, `notes.json`, and `highscores.json`, tracks per-New-Game tutorial flags, and connects the Confessor, Maze, Rhythm, Penalty, and Tutorial screens together using callbacks.
+- **`main.cpp` (project root):** Sets up the shared Raylib window and audio device, draws the pitch-black Main Menu (with persistent overall best time), manages `data/level.json`, `data/notes.json`, and `data/highscores.json`, tracks per-New-Game tutorial flags, and connects the Confessor, Maze, Rhythm, Penalty, and Tutorial screens together using callbacks.
 - **`tutorial.cpp` & `ui_fonts.hpp`:** Draws the 3-page visual tutorial (`RunTutorialScreen()`) and per-section New Game tutorials (`RunSectionTutorial()`), loads the shared pixel bitmap font (`assets/pixel_font.fnt`), and provides `drawPixelBox()` and `drawFadeOverlay()`.
 - **`maze/` (grouped into subfolders like `penalty/`):**
   - **`maze/app/main.cpp`:** Thin standalone launcher for `make run maze`.
   - **`maze/core/config.hpp` & `maze/core/internal.hpp`:** Central gameplay constants (speeds, stamina, lantern, volumes, decor chances) and shared structs/helpers.
   - **`maze/levels.hpp`:** `getLevelConfig(level)` calculates each level's odd grid dimensions (`15x21` to `33x39`), chest count (`(level + 1) / 2`), lure count, monster speeds, and shrinking BFS search radii for Levels 1 to 10.
-  - **`maze/highscores.hpp`:** Header-only helper to load, update, and save persistent per-level and overall best times in `highscores.json`.
+  - **`maze/highscores.hpp`:** Header-only helper to load, update, and save persistent per-level and overall best times in `data/highscores.json`.
   - **`maze/maze.hpp` & `maze/world/maze.cpp`:** Holds the 2D `Cell` grid (`WALL`, `FLOOR`, `CHEST`, `EXIT`), runs Randomized Prim's generation, carves the 5%-10% post-generation loops (`addDeadEndLoops()`), computes BFS distances, and places the outer-perimeter exit and compulsory chests.
   - **`maze/world/decor.cpp`:** Procedurally places and draws torches, chains, cobwebs, blood stains, bones, puddles, and floor cracks.
   - **`maze/resources/assets.cpp`:** Loads and unloads maze sprites, all 5 Stalker transformation sheets/jumpscares, sounds, ambience, and the procedural lantern darkness mask, plus stereo-panned footsteps.
@@ -143,7 +143,7 @@ First-person, FNAF 6 audio-log style interrogation scene connecting all 10 chapt
 
 - **Opening Confrontation (`RunConfessorPrologue()`):** Plays on every `NEW GAME` (skippable via `TAB`/`ESC`). The Confessor tells you where you are, asks *"Can you recall your sins?"*, listens to your reply, and casts you into the labyrinth below to recover the truth.
 - **Post-Level Interrogation (`RunConfessorSection()`):** After clearing each level's maze, you sit across from the pixelated hooded Confessor in a candlelit booth with animated cassette reels and synthesized WAV SFX (`confessor/sounds/`).
-  - **Clickable Notes:** Papers collected from that level's chests appear on the wooden desk; click any paper to expand it full-screen for close reading, and use `PAST NOTES` to browse earlier levels' notes stored in `notes.json`.
+  - **Clickable Notes:** Papers collected from that level's chests appear on the wooden desk; click any paper to expand it full-screen for close reading, and use `PAST NOTES` to browse earlier levels' notes stored in `data/notes.json`.
   - **Questions & Confession:** Answer 1-2 multiple-choice sequence questions deducible from cross-referenced note clues, ending with a multiple-choice **"CONFESS YOUR SIN"** prompt. Every answer asks **"ARE YOU SURE?"** before locking in.
   - **Win / Fail:** Getting everything right earns absolution for that chapter and advances to the next level. Getting any question wrong casts you into the **Night Watch Penalty**.
 - **Revelation Screen (`RunRevelationScreen()`):** Surviving the Night Watch Penalty reveals the true sequence of events and the sin you had to confess to before advancing.
@@ -153,7 +153,7 @@ First-person, FNAF 6 audio-log style interrogation scene connecting all 10 chapt
 
 - **`confessor/confessor.hpp` & `confessor/confessor.cpp`:** Implements `RunConfessorPrologue()`, `RunConfessorSection()`, and `RunRevelationScreen()`.
 - **`confessor/lore.hpp` & `confessor/lore.cpp`:** Holds all 62 unique lore notes and all 10 chapters' sequence/sin questions.
-- **`confessor/notes_save.hpp` & `confessor/notes_save.cpp`:** Reads and writes `notes.json`.
+- **`confessor/notes_save.hpp` & `confessor/notes_save.cpp`:** Reads and writes `data/notes.json`.
 - **`confessor/assets/` & `confessor/sounds/`:** Pixelated confessional background, hooded Confessor sprite, parchment texture, and 10 synthesized audio-log/paper/bell/gavel WAV files.
 
 ## PENALTY Game (Made by Ahmad Hamza)

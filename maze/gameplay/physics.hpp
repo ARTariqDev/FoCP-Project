@@ -11,3 +11,5 @@ void updatePlayerAnimation(Player& player, MazeAudio& audio, int& stepCounter, f
 void checkTileInteractions(MazeGameState& state, MazeAudio& audio, const MazeCallbacks& callbacks);
 void updateChestRitualPrompt(MazeGameState& state, MazeAudio& audio,
                              const MazeCallbacks& callbacks);
+void debugSkipCurrentLevel(MazeGameState& state, MazeAudio& audio,
+                           const MazeCallbacks& callbacks);

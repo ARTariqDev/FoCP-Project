@@ -1,15 +1,14 @@
 #pragma once
 
+#include "json.hpp"
 #include "levels.hpp"
 
-#include <cctype>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
-#include <iomanip>
-#include <sstream>
-#include <string>
+#include <vector>
 
-// Stores fastest completion times (in seconds) in highscores.json.
+// Stores fastest completion times (in seconds) in data/highscores.json.
 // High scores ALWAYS persist, even when the player starts a New Game.
 // `overallBestTime` is the sum of all 10 level best times (0 until all 10 are cleared).
 struct HighScoreData {
@@ -17,7 +16,11 @@ struct HighScoreData {
     float overallBestTime = 0.0f;
 };
 
-inline const char* HIGHSCORES_FILE = "highscores.json";
+inline const char* HIGHSCORES_FILE = "data/highscores.json";
+
+inline double roundTwoDecimals(float value) {
+    return std::round(static_cast<double>(value) * 100.0) / 100.0;
+}
 
 inline void RecomputeOverallBest(HighScoreData& data) {
     float sum = 0.0f;
@@ -32,20 +35,22 @@ inline void RecomputeOverallBest(HighScoreData& data) {
 }
 
 inline void SaveHighScores(const HighScoreData& data) {
+    std::error_code ec;
+    std::filesystem::create_directories("data", ec);
+
     std::ofstream outFile(HIGHSCORES_FILE, std::ios::trunc);
     if (!outFile.is_open()) return;
 
-    outFile << std::fixed << std::setprecision(2);
-    outFile << "{\n";
-    outFile << "  \"overall_best_time\": " << data.overallBestTime << ",\n";
-    outFile << "  \"level_best_times\": [";
+    std::vector<double> times(MAX_LEVELS, 0.0);
     for (int i = 0; i < MAX_LEVELS; i++) {
-        if (i > 0) outFile << ", ";
-        outFile << data.levelBestTimes[i];
+        times[i] = roundTwoDecimals(data.levelBestTimes[i]);
     }
-    outFile << "]\n";
-    outFile << "}\n";
-    outFile.close();
+
+    nlohmann::json j = {
+        {"overall_best_time", roundTwoDecimals(data.overallBestTime)},
+        {"level_best_times", times}
+    };
+    outFile << j.dump(2) << "\n";
 }
 
 inline HighScoreData LoadHighScores() {
@@ -56,32 +61,14 @@ inline HighScoreData LoadHighScores() {
         return data;
     }
 
-    std::ostringstream ss;
-    ss << inFile.rdbuf();
-    std::string text = ss.str();
-    inFile.close();
+    nlohmann::json j = nlohmann::json::parse(inFile, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) {
+        return data;
+    }
 
-    // Parse "level_best_times": [12.34, 0.00, ...]
-    size_t keyPos = text.find("\"level_best_times\"");
-    if (keyPos != std::string::npos) {
-        size_t start = text.find('[', keyPos);
-        size_t end = text.find(']', start);
-        if (start != std::string::npos && end != std::string::npos) {
-            int idx = 0;
-            size_t i = start + 1;
-            while (i < end && idx < MAX_LEVELS) {
-                while (i < end && !(std::isdigit((unsigned char)text[i]) || text[i] == '.')) i++;
-                if (i >= end) break;
-                size_t numEnd = i;
-                while (numEnd < end && (std::isdigit((unsigned char)text[numEnd]) || text[numEnd] == '.')) {
-                    numEnd++;
-                }
-                float val = std::stof(text.substr(i, numEnd - i));
-                data.levelBestTimes[idx] = val > 0.0f ? val : 0.0f;
-                idx++;
-                i = numEnd;
-            }
-        }
+    auto times = j.value("level_best_times", std::vector<float>{});
+    for (int i = 0; i < MAX_LEVELS && i < static_cast<int>(times.size()); i++) {
+        data.levelBestTimes[i] = times[i] > 0.0f ? times[i] : 0.0f;
     }
 
     RecomputeOverallBest(data);

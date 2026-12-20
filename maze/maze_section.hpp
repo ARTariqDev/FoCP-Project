@@ -9,7 +9,7 @@ enum class MazeSessionExit {
 };
 
 struct MazeCallbacks {
-    // Called automatically right after a level is completed (persists progress to level.json).
+    // Called automatically right after a level is completed (persists progress to data/level.json).
     std::function<void(int completedLevel)> onLevelCompleted;
 
     // Optional hook called when the player starts the Rhythm Ritual at a chest.

@@ -31,7 +31,8 @@ jobs:
 
       - name: Stage runtime assets
         run: |
-          mkdir -p /tmp/web_assets
+          mkdir -p /tmp/web_assets/data
+          [ -f data/dialogues.json ] && cp data/dialogues.json /tmp/web_assets/data/dialogues.json
           for dir in assets confessor/assets confessor/sounds maze/assets monster/assets penalty/assets penalty/sounds rythm/assests; do
             if [ -d "$dir" ]; then
               mkdir -p "/tmp/web_assets/$(dirname "$dir")"
@@ -45,7 +46,7 @@ jobs:
           em++ -std=c++17 -O2 \
             -DPLATFORM_WEB \
             -I/tmp/raylib/src \
-            -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug \
+            -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug -Ithird_party \
             main.cpp tutorial.cpp \
             maze/resources/assets.cpp maze/world/decor.cpp maze/world/maze.cpp \
             maze/gameplay/physics.cpp maze/loop/section.cpp maze/render/render.cpp \

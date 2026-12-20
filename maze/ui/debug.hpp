@@ -22,6 +22,7 @@ struct DebugLayout {
     Rectangle timerBtn{};
     Rectangle testRhythmBtn{};
     Rectangle testPenaltyBtn{};
+    Rectangle skipLevelBtn{};
 };
 
 DebugLayout buildDebugLayout(int viewW, int viewH, float uiScale);

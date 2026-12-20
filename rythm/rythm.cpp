@@ -68,6 +68,8 @@ struct Note {
     float hitAt = 0.0f;
     float spawnAt = 0.0f;
     bool resolved = false;
+    float holdDuration = 0.0f; // > 0 = hold note (press & keep holding through the tail)
+    bool holding = false;      // head was caught and player is currently holding the key
 };
 
 struct BloodDrop {
@@ -92,7 +94,6 @@ struct TextureSet {
 
 struct SoundSet {
     Music music{};
-    Sound perfect{};
     Sound chains{};
     Sound death{};
 };
@@ -279,16 +280,24 @@ std::vector<Note> BuildChart(float levelDuration, float sectionBreak, int level)
         int lane = GetRandomValue(0, LANE_COUNT - 1);
         if (lane == previousLane) lane = (lane + 1 + GetRandomValue(0, 2)) % LANE_COUNT;
 
-        chart.push_back(Note{lane, hitAt, hitAt - flightTime, false});
-        previousLane = lane;
-
-        if (hitAt >= sectionBreak + 1.0f && beat % 5 == 2) {
-            int secondLane = (lane + 1 + GetRandomValue(0, 2)) % LANE_COUNT;
-            chart.push_back(Note{secondLane, hitAt, hitAt - flightTime, false});
+        const float interval = GetNoteInterval(level, progress);
+        const bool isPair = (hitAt >= sectionBreak + 1.0f && beat % 5 == 2);
+        float holdDur = 0.0f;
+        // Roughly 1 in 4 single notes becomes a hold note so rituals feel varied
+        if (!isPair && beat >= 1 && beat % 4 == 1 && hitAt < levelDuration - 2.4f) {
+            holdDur = 0.70f + GetRandomValue(0, 3) * 0.12f;
         }
 
-        const float interval = GetNoteInterval(level, progress);
-        hitAt += interval + GetRandomValue(-5, 5) * 0.008f;
+        chart.push_back(Note{lane, hitAt, hitAt - flightTime, false, holdDur, false});
+        previousLane = lane;
+
+        if (isPair) {
+            int secondLane = (lane + 1 + GetRandomValue(0, 2)) % LANE_COUNT;
+            chart.push_back(Note{secondLane, hitAt, hitAt - flightTime, false, 0.0f, false});
+        }
+
+        // Leave breathing room after a hold note's tail before the next note arrives
+        hitAt += interval + holdDur * 0.85f + GetRandomValue(-5, 5) * 0.008f;
     }
     return chart;
 }
@@ -454,8 +463,6 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
     audio.music = LoadMusicIfPresent("rythm/assests/horror_bg.mp3");
     audio.music.looping = true;
     if (audio.music.stream.buffer != nullptr) SetMusicVolume(audio.music, 0.48f);
-    audio.perfect = LoadSoundIfPresent("rythm/assests/notePerfect.mp3");
-    if (audio.perfect.frameCount > 0) SetSoundVolume(audio.perfect, 0.45f);
     audio.chains = LoadSoundIfPresent("rythm/assests/tanweraman-chain-rattling-prison-370007.mp3");
     audio.death = LoadSoundIfPresent("rythm/assests/death_scare.mp3");
 
@@ -675,7 +682,7 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
 
                 for (int i = 0; i < static_cast<int>(chart.size()); ++i) {
                     const Note& note = chart[i];
-                    if (note.resolved) continue;
+                    if (note.resolved || note.holding) continue;
                     const float flightTime = GetNoteFlightTime(level, note.hitAt / levelDuration);
                     const float noteY = hitY - (note.hitAt - levelTimer) * hitDistance / flightTime;
                     const float distancePixels = std::fabs(noteY - hitY);
@@ -692,7 +699,12 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                 jumpTimer = 0.34f;
                 if (bestMatch >= 0) {
                     Note& note = chart[bestMatch];
-                    note.resolved = true;
+                    if (note.holdDuration > 0.0f) {
+                        note.holding = true;
+                        note.resolved = false;
+                    } else {
+                        note.resolved = true;
+                    }
                     ++hits;
                     ++combo;
                     bestCombo = std::max(bestCombo, combo);
@@ -700,14 +712,12 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                         : (bestDistancePixels <= perfectRadiusPx ? 3
                             : (bestDistancePixels <= greatRadiusPx ? 2 : 1));
                     score += points;
-                    if (points == 5) judgement = "AMAZING  +5";
+                    if (note.holdDuration > 0.0f) judgement = "HOLD!";
+                    else if (points == 5) judgement = "AMAZING  +5";
                     else if (points == 3) judgement = "PERFECT  +3";
                     else if (points == 2) judgement = "GREAT  +2";
                     else judgement = "GOOD  +1";
                     judgementTimer = 0.55f;
-                    if (points == 3) {
-                        PlaySoundIfReady(audio.perfect);
-                    }
                     bloodDrops.push_back(BloodDrop{
                         GetRandomValue(18, 82) / 100.0f, 0.0f,
                         GetRandomValue(25, 78) / 100.0f,
@@ -725,10 +735,32 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
                 }
             }
 
+            // Update active hold notes and check missed notes
             for (Note& note : chart) {
+                if (note.resolved) continue;
+
+                if (note.holding) {
+                    const bool keyHeld = IsKeyDown(keyCodes[note.lane][0])
+                                      || IsKeyDown(keyCodes[note.lane][1])
+                                      || dbg.autoHit;
+                    laneFlashTimers[note.lane] = keyHeld ? 0.14f : laneFlashTimers[note.lane];
+                    if (levelTimer >= note.hitAt + note.holdDuration) {
+                        note.holding = false;
+                        note.resolved = true;
+                        score += 2;
+                        judgement = "HOLD  +2";
+                        judgementTimer = 0.45f;
+                    } else if (!keyHeld) {
+                        // Released early: end the hold cleanly without punishing the run
+                        note.holding = false;
+                        note.resolved = true;
+                    }
+                    continue;
+                }
+
                 const float flightTime = GetNoteFlightTime(level, note.hitAt / levelDuration);
                 const float lateWindow = hitRadiusPixels * flightTime / hitDistance;
-                if (!note.resolved && levelTimer > note.hitAt + lateWindow) {
+                if (levelTimer > note.hitAt + lateWindow) {
                     note.resolved = true;
                     registerMiss();
                 }
@@ -748,8 +780,9 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
 
             if (dbg.autoHit) {
                 for (Note& note : chart) {
-                    if (!note.resolved && levelTimer >= note.hitAt - 0.04f && levelTimer <= note.hitAt + 0.08f) {
-                        note.resolved = true;
+                    if (!note.resolved && !note.holding && levelTimer >= note.hitAt - 0.04f && levelTimer <= note.hitAt + 0.08f) {
+                        if (note.holdDuration > 0.0f) note.holding = true;
+                        else note.resolved = true;
                         charLane = note.lane;
                         laneFlashTimers[note.lane] = 0.16f;
                         ++hits;
@@ -951,16 +984,33 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
             for (const Note& note : chart) {
                 if (note.resolved || levelTimer < note.spawnAt) continue;
                 const float flightTime = GetNoteFlightTime(level, note.hitAt / levelDuration);
-                const float noteY = hitY - (note.hitAt - levelTimer) * hitDistance / flightTime;
+                const float rawHeadY = hitY - (note.hitAt - levelTimer) * hitDistance / flightTime;
+                const float noteY = note.holding ? hitY : rawHeadY;
                 const float centerX = boardX + note.lane * laneW + laneW * 0.5f;
                 const float size = laneW * (0.38f + 0.06f * progress);
+
+                // Draw trailing hold bar behind the skull when this is a hold note
+                if (note.holdDuration > 0.0f) {
+                    const float tailTime = note.hitAt + note.holdDuration;
+                    const float tailY = hitY - (tailTime - levelTimer) * hitDistance / flightTime;
+                    const float barTop = std::max(boardY, tailY);
+                    const float barBot = noteY;
+                    if (barBot > barTop) {
+                        const float barW = laneW * 0.28f;
+                        const Rectangle tailRec{centerX - barW * 0.5f, barTop, barW, barBot - barTop};
+                        Color tailCol = note.holding ? Color{250, 224, 130, 225} : Color{215, 165, 95, 185};
+                        DrawRectangleRec(tailRec, tailCol);
+                        DrawRectangleLinesEx(tailRec, 2.0f, note.holding ? WHITE : Color{245, 220, 170, 220});
+                    }
+                }
+
                 if (textures.bones.id > 0) {
                     const Rectangle source{0.0f, 0.0f, static_cast<float>(textures.bones.width), static_cast<float>(textures.bones.height)};
                     const Rectangle destination{centerX - size * 0.5f, noteY - size * 0.34f, size, size * 0.68f};
                     const float pulse = 1.0f + 0.07f * std::sin(GetTime() * 8.0);
                     DrawTexturePro(textures.bones, source, PixelAligned(Rectangle{destination.x, destination.y,
                         destination.width * pulse, destination.height * pulse}), Vector2{destination.width * 0.5f, destination.height * 0.5f},
-                        0.0f, WHITE);
+                        0.0f, note.holding ? Color{255, 238, 175, 255} : WHITE);
                 } else {
                     DrawCircleV(Vector2{centerX, noteY}, size * 0.35f, Color{223, 204, 174, 255});
                 }
@@ -1033,8 +1083,7 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
             if (dbgAct.instantWin) {
                 if (audio.music.stream.buffer != nullptr) StopMusicStream(audio.music);
                 hits = totalNotes;
-                state = ScreenState::WIN;
-                winTimer = 0.0f;
+                closeAfterWin = true;
             } else if (dbgAct.instantFail) {
                 failGame();
             } else if (dbgAct.skipTenSec) {
@@ -1083,7 +1132,6 @@ RhythmOutcome RunRhythmSection(int level, bool showTitleScreen) {
     if (textures.monsterSheet.id > 0) UnloadTexture(textures.monsterSheet);
     pixelFont.unload();
     if (audio.music.stream.buffer != nullptr) UnloadMusicStream(audio.music);
-    if (audio.perfect.frameCount > 0) UnloadSound(audio.perfect);
     if (audio.chains.frameCount > 0) UnloadSound(audio.chains);
     if (audio.death.frameCount > 0) UnloadSound(audio.death);
 

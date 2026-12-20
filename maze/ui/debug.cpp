@@ -1,4 +1,5 @@
 #include "debug.hpp"
+#include "../gameplay/physics.hpp"
 
 #include <cmath>
 
@@ -39,6 +40,9 @@ const ButtonColors DBG_RHYTHM_BTN = {
 };
 const ButtonColors DBG_PENALTY_BTN = {
     {78, 35, 28, 255}, {115, 50, 38, 255}, {140, 62, 48, 255}, {215, 125, 95, 230}, WHITE
+};
+const ButtonColors DBG_SKIP_LVL_BTN = {
+    {26, 78, 48, 255}, {38, 112, 68, 255}, {50, 140, 86, 255}, {110, 240, 175, 240}, WHITE
 };
 
 static void drawDebugText(const CleanFont& uiFont, const char* text, float x, float y,
@@ -100,6 +104,10 @@ DebugLayout buildDebugLayout(int viewW, int viewH, float uiScale) {
     float testY = layout.timerBtn.y + layout.timerBtn.height + btnGap;
     layout.testRhythmBtn = {layout.innerX, testY, halfW, 28.0f * uiScale};
     layout.testPenaltyBtn = {layout.innerX + halfW + btnGap, testY, halfW, 28.0f * uiScale};
+    layout.skipLevelBtn = {
+        layout.innerX, layout.testRhythmBtn.y + layout.testRhythmBtn.height + btnGap,
+        layout.innerW, 30.0f * uiScale
+    };
     return layout;
 }
 
@@ -279,16 +287,23 @@ static void drawDebugLiveStats(const MazeGameState& state, const DebugLayout& la
                                      state.timerPaused ? " [P]" : ""),
                   (float)x, startY, (float)smallFont, {190, 210, 195, 255});
 
-    drawDebugText(uiFont, TextFormat("Monster: %s%s",
+    const char* boostTag = (state.monsterSpeedBoostTimer > 0.0f)
+        ? TextFormat(" [BOOST %.1fs]", state.monsterSpeedBoostTimer)
+        : "";
+    drawDebugText(uiFont, TextFormat("Monster: %s%s%s",
                                      Monster::stateName(state.monster.getState()),
-                                     state.monsterHasLos ? " [LOS]" : ""),
-                  (float)x, startY + step, (float)smallFont, stateCol);
+                                     state.monsterHasLos ? " [LOS]" : "",
+                                     boostTag),
+                  (float)x, startY + step, (float)smallFont,
+                  (state.monsterSpeedBoostTimer > 0.0f) ? Color{255, 130, 80, 255} : stateCol);
 
+    float spdMult = (state.monsterSpeedBoostTimer > 0.0f) ? MONSTER_FAIL_BOOST_MULT : 1.0f;
     drawDebugText(uiFont, TextFormat("M-Spd: %.0f / %.0f / %.0f",
-                                     state.levelCfg.monsterSearchSpeed,
-                                     state.levelCfg.monsterInvestigateSpeed,
-                                     state.levelCfg.monsterChaseSpeed),
-                  (float)x, startY + step * 2, (float)smallFont, {215, 180, 185, 255});
+                                     state.levelCfg.monsterSearchSpeed * spdMult,
+                                     state.levelCfg.monsterInvestigateSpeed * spdMult,
+                                     state.levelCfg.monsterChaseSpeed * spdMult),
+                  (float)x, startY + step * 2, (float)smallFont,
+                  (state.monsterSpeedBoostTimer > 0.0f) ? Color{255, 150, 95, 255} : Color{215, 180, 185, 255});
 
     drawDebugText(uiFont, TextFormat("BFS Ring: %.0f-%.0ft | Hear: %.1f/%.1ft",
                                      state.levelCfg.searchMinRadiusTiles,
@@ -432,6 +447,12 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
         }
         lastBottom = layout.testRhythmBtn.y + layout.testRhythmBtn.height;
     }
+
+    if (drawButton(layout.skipLevelBtn, "Skip Level (Win)", smallFont, uiScale, mousePos,
+                   DBG_SKIP_LVL_BTN, uiFont)) {
+        debugSkipCurrentLevel(state, audio, callbacks);
+    }
+    lastBottom = layout.skipLevelBtn.y + layout.skipLevelBtn.height;
 
     drawDebugLiveStats(state, layout, uiFont, lastBottom + 18.0f * uiScale, smallFont, uiScale);
 }

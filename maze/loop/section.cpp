@@ -74,6 +74,10 @@ static void loadLevel(MazeGameState& state, MazeAudio& audio, int lvl) {
     state.timeElapsed = 0.0f;
     state.newBestTime = false;
     state.highScores = LoadHighScores();
+    state.chestRetryCooldown = 0.0f;
+    state.chestBumpBannerCooldown = 0.0f;
+    state.monsterSpeedBoostTimer = 0.0f;
+    state.failedChest = {-1, -1};
     state.jumpscareTimer = 0.0f;
     state.heartbeatTimer = 0.0f;
     state.phase = GamePhase::PLAYING;
@@ -203,8 +207,16 @@ static void updateLure(MazeGameState& state, MazeAudio& audio, float dt) {
 }
 
 static void updateMonsterAndAudio(MazeGameState& state, MazeAudio& audio, float dt) {
+    // Apply a temporary 1.6x speed boost across all states after a failed Rhythm Ritual
+    LevelConfig activeCfg = state.levelCfg;
+    if (state.monsterSpeedBoostTimer > 0.0f) {
+        activeCfg.monsterSearchSpeed *= MONSTER_FAIL_BOOST_MULT;
+        activeCfg.monsterInvestigateSpeed *= MONSTER_FAIL_BOOST_MULT;
+        activeCfg.monsterChaseSpeed *= MONSTER_FAIL_BOOST_MULT;
+    }
+
     MonsterUpdateEvents events = state.monster.update(
-        state.maze, state.levelCfg, state.player.pos, state.player.sprinting,
+        state.maze, activeCfg, state.player.pos, state.player.sprinting,
         TILE_SIZE, state.activeLure, dt
     );
     state.monsterHasLos = events.hasLos;
@@ -246,7 +258,18 @@ static void updateMonsterAndAudio(MazeGameState& state, MazeAudio& audio, float 
 static void updateGameplay(MazeGameState& state, MazeAudio& audio, const MazeCallbacks& callbacks,
                            bool shiftDown, float dt) {
     if (state.player.wallBumpCooldown > 0.0f) state.player.wallBumpCooldown -= dt;
-    if (state.chestRetryCooldown > 0.0f) state.chestRetryCooldown -= dt;
+    if (state.chestRetryCooldown > 0.0f) {
+        state.chestRetryCooldown -= dt;
+        if (state.chestRetryCooldown <= 0.0f) {
+            state.chestRetryCooldown = 0.0f;
+            state.failedChest = {-1, -1};
+        }
+    }
+    if (state.chestBumpBannerCooldown > 0.0f) state.chestBumpBannerCooldown -= dt;
+    if (state.monsterSpeedBoostTimer > 0.0f) {
+        state.monsterSpeedBoostTimer -= dt;
+        if (state.monsterSpeedBoostTimer < 0.0f) state.monsterSpeedBoostTimer = 0.0f;
+    }
     if (state.bannerTimer > 0.0f) state.bannerTimer -= dt;
 
     if (state.phase == GamePhase::JUMPSCARE) {
@@ -396,7 +419,8 @@ MazeSessionExit RunMazeSection(int startLevel, const MazeCallbacks& callbacks) {
         ClearBackground(BG_CLEAR);
 
         BeginMode2D(state.camera);
-        drawMazeTiles(state.maze, textures, view, state.isExitUnlocked(), exitPulse);
+        drawMazeTiles(state.maze, textures, view, state.isExitUnlocked(), exitPulse,
+                      state.failedChest, state.chestRetryCooldown, pauseSans);
         drawMazeDecor(state.decor, textures, view, timeSec);
         drawActiveLure(state.activeLure, textures, pauseSans, timeSec);
         drawPlayerSprite(state.player, textures, lanternFlicker);

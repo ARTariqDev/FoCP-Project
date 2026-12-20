@@ -49,7 +49,8 @@ static void drawLockedExitTile(int row, int col, const Texture2D& exitTex) {
 }
 
 void drawMazeTiles(const Maze& maze, const MazeTextures& textures, const ViewBounds& view,
-                   bool exitUnlocked, float pulse) {
+                   bool exitUnlocked, float pulse,
+                   GridPos failedChest, float chestCooldown, const CleanFont& uiFont) {
     for (int row = view.startRow; row <= view.endRow; row++) {
         for (int col = view.startCol; col <= view.endCol; col++) {
             Cell cell = maze.at(row, col);
@@ -69,7 +70,18 @@ void drawMazeTiles(const Maze& maze, const MazeTextures& textures, const ViewBou
                     DrawRectangle((int)(col * TILE_SIZE), (int)(row * TILE_SIZE),
                                   (int)TILE_SIZE, WALL_SHADOW_H, WALL_SHADOW_COL);
                 }
-                drawTile(textures.chest, row, col, WHITE, CHEST_DRAW_SCALE);
+                bool sealed = (chestCooldown > 0.0f && failedChest.row == row && failedChest.col == col);
+                drawTile(textures.chest, row, col,
+                         sealed ? Color{170, 75, 80, 255} : WHITE, CHEST_DRAW_SCALE);
+                if (sealed) {
+                    const char* label = TextFormat("%.1fs", chestCooldown);
+                    Vector2 sz = MeasureTextEx(uiFont.font, label, 15.0f, 1.0f);
+                    float cx = (col + 0.5f) * TILE_SIZE - sz.x * 0.5f;
+                    float cy = row * TILE_SIZE - 8.0f;
+                    DrawRectangle((int)(cx - 4.0f), (int)(cy - 2.0f),
+                                  (int)(sz.x + 8.0f), (int)(sz.y + 4.0f), {14, 6, 8, 225});
+                    DrawTextEx(uiFont.font, label, {cx, cy}, 15.0f, 1.0f, {255, 105, 105, 255});
+                }
             } else if (cell == Cell::EXIT) {
                 if (exitUnlocked) {
                     unsigned char glow = (unsigned char)(215 + 40 * pulse);

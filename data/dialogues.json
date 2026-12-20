@@ -1,0 +1,103 @@
+{
+  "prologue_lines": [
+    "Be still. The tape has already begun.",
+    "You stand in the quiet between life and whatever waits beneath.",
+    "Once, your hands knew the weight of a violin. Little else remains.",
+    "Can you recall your sins?",
+    "Of course not, poor soul. Memory always dims before it returns.",
+    "Descend, then. Gather the pages left inside the locked chests. I will be waiting."
+  ],
+  "prologue_replies": [
+    "\"I... don't remember.\"",
+    "\"What are you?\""
+  ],
+  "verdict_intro": "The verdict is...",
+  "verdict_true": "TRUE",
+  "verdict_false": "FALSE",
+  "verdict_final_true": "RELEASED",
+  "verdict_final_false": "DENIED",
+  "desk_hint_level1": "Inspect the torn pages placed before you.",
+  "revelation_intro": "You endured the dark. Now hear what you refused to say.",
+  "levels": [
+    {
+      "level": 1,
+      "arrival": "You step out of the first corridor with ink upon your sleeves.",
+      "intro": "A name surfaces among those pages. Read carefully, then speak.",
+      "revelation_line": "Listen closely. When Clara fell ill, you pawned your mother's violin to buy her medicine. Love came before the ruin.",
+      "pass_outro": "Interesting. You remember the weight of a pawned vow. Go deeper.",
+      "fail_outro": "A convenient fog. Spend the night in the dark until your memory sharpens."
+    },
+    {
+      "level": 2,
+      "arrival": "The lantern cooled while you searched that quiet floor. Yet you returned.",
+      "intro": "A locked chapel. A bell that forgot to move. Arrange what occurred.",
+      "revelation_line": "Fear knocked at the locked chapel before greed ever did. At midnight, you struck the bargain to keep Clara breathing.",
+      "pass_outro": "You know what drove your hand to the wax. The next door yields.",
+      "fail_outro": "You deny the price of desperation. The cell below will wait until dawn."
+    },
+    {
+      "level": 3,
+      "arrival": "Two chests opened. Two silences broken. Sit across from me.",
+      "intro": "Applause leaves a long echo. Tell me how those evenings unfolded.",
+      "revelation_line": "You paid for three months of medicine, then lingered beneath the applause. Clara waited past midnight beside cold soup.",
+      "pass_outro": "So easily praise replaces presence. Proceed.",
+      "fail_outro": "You still dress neglect in good intentions. Go down and listen."
+    },
+    {
+      "level": 4,
+      "arrival": "You moved faster through the brick this time. Still avoiding the corners.",
+      "intro": "Even horsehair and wire recoil from deceit. Speak of the warning.",
+      "revelation_line": "The clause warned that music could not stop for love. When you tried your wedding song, the string snapped, and fear closed your hand.",
+      "pass_outro": "You knew the snare before it closed. Walk on.",
+      "fail_outro": "Even now you look away from the snapped wire. Face the watch."
+    },
+    {
+      "level": 5,
+      "arrival": "The corridors widen, yet you carry fewer excuses than before.",
+      "intro": "A coat lining kept a secret longer than your tongue. Answer plainly.",
+      "revelation_line": "You moved upstairs and hid the Vienna letter inside your coat. Not for her health, but because you feared refusing the stage.",
+      "pass_outro": "Cowardice rarely announces itself aloud. Continue descending.",
+      "fail_outro": "Still hiding behind another man's warning. Return to the grate."
+    },
+    {
+      "level": 6,
+      "arrival": "Three locks undone. The figure behind you grew less shapeless, did it not?",
+      "intro": "A ticket torn in half. A quiet chair on Sunday. Account for both.",
+      "revelation_line": "You canceled the train home for one more encore. When the fever returned, a mailed song could not sit beside her bed.",
+      "pass_outro": "Even kindness arrives too late when pride buys the seat. Go on.",
+      "fail_outro": "You miscount the days you left her waiting. The dungeon remembers."
+    },
+    {
+      "level": 7,
+      "arrival": "You came back breathless. Curious how quickly fear teaches urgency.",
+      "intro": "A flooded bridge cannot erase what happened before the storm. Begin.",
+      "revelation_line": "Each time you chose the crowd, the bargain drew from Clara instead of you. By the time you broke the storm, the black ribbon waited.",
+      "pass_outro": "At last you ran toward home. Remember that - it matters less than you wish. Descend.",
+      "fail_outro": "You confuse regret with timing. Survive the night and hear the rest."
+    },
+    {
+      "level": 8,
+      "arrival": "Ash clings to your cuffs. You almost stopped to look behind you.",
+      "intro": "After the rain, only silence answered in the wooden booth. Recall the week.",
+      "revelation_line": "You burned the ebony violin, wrote her final song, and collapsed beneath your guilt. Even the cries inside these walls were never hatred.",
+      "pass_outro": "You broke the instrument, yet the melody stayed bound to you. Two floors remain.",
+      "fail_outro": "Silence hides nothing from this side of the lattice. Down you go."
+    },
+    {
+      "level": 9,
+      "arrival": "You no longer flee quite as blindly. You have seen the silver clasp.",
+      "intro": "Stop naming grief a beast. Tell me what the dark finally showed you.",
+      "revelation_line": "The figure wearing that dented silver locket is Clara. Calling her a monster was only easier than facing the wife you left alone.",
+      "pass_outro": "Then you understand why neither of you may leave alone. One floor remains.",
+      "fail_outro": "Still calling her a shadow to spare yourself. Spend the watch in darkness."
+    },
+    {
+      "level": 10,
+      "arrival": "Ten doors behind you. Ten chests emptied. The tape nears its spool.",
+      "intro": "No fragments left to hide behind. Set the entire account before me.",
+      "revelation_line": "The bargain began in fear, yet your true sin was choice. Again and again, you traded Clara's quiet presence for pride and applause.",
+      "pass_outro": "I have no claim left over either of you. The gate opens into morning.",
+      "fail_outro": "So close to the surface, yet one lie remains. Back into the dark."
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 #include "confessor/confessor.hpp"
 #include "confessor/lore.hpp"
 #include "confessor/notes_save.hpp"
+#include "json.hpp"
 #include "maze/highscores.hpp"
 #include "maze/levels.hpp"
 #include "maze/maze_section.hpp"
@@ -10,16 +11,15 @@
 #include "ui_fonts.hpp"
 #include "raylib.h"
 
-#include <cctype>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
-#include <sstream>
 #include <string>
 
 using namespace std;
 
 // Easy-to-edit menu settings
-const char* SAVE_FILE = "level.json";
+const char* SAVE_FILE = "data/level.json";
 const char* GAME_TITLE = "RYTHM HELL";
 const int MENU_COUNT = 4; // 0 = New Game, 1 = Load Game, 2 = Tutorial, 3 = Exit
 const char* MENU_LABELS[MENU_COUNT] = {"NEW GAME", "LOAD GAME", "TUTORIAL", "EXIT"};
@@ -98,7 +98,7 @@ int main() {
         SetSoundVolume(deniedSfx, DENIED_VOL);
     }
 
-    // Connect maze events to rhythm, confessor, penalty, tutorial, level.json, and notes.json
+    // Connect maze events to rhythm, confessor, penalty, tutorial, and data/*.json saves
     MazeCallbacks callbacks{};
     callbacks.onLevelCompleted = [&](int level) {
         savedLevel = clampInt(level, 1, MAX_LEVELS);
@@ -275,7 +275,7 @@ int main() {
                     startLevel = savedLevel;
                 } else {
                     if (deniedSfx.frameCount > 0) PlaySound(deniedSfx);
-                    notice = "No saved level in level.json yet - start a New Game first.";
+                    notice = "No saved level in data/level.json yet - start a New Game first.";
                     noticeTimer = 3.0f;
                     canStart = false;
                 }
@@ -414,10 +414,13 @@ string findFile(const char* path) {
 
 void saveLevel(int level) {
     level = clampInt(level, 0, MAX_LEVELS);
+    std::error_code ec;
+    std::filesystem::create_directories("data", ec);
+
     ofstream outFile(SAVE_FILE, ios::trunc);
     if (!outFile.is_open()) return;
-    outFile << "{\n  \"last_completed_level\": " << level << "\n}\n";
-    outFile.close();
+    nlohmann::json j = {{"last_completed_level", level}};
+    outFile << j.dump(2) << "\n";
 }
 
 int loadSavedLevel() {
@@ -427,29 +430,10 @@ int loadSavedLevel() {
         return 0;
     }
 
-    ostringstream ss;
-    ss << inFile.rdbuf();
-    string text = ss.str();
-    inFile.close();
+    nlohmann::json j = nlohmann::json::parse(inFile, nullptr, false);
+    if (j.is_discarded() || !j.is_object()) return 0;
 
-    string key = "\"last_completed_level\"";
-    size_t pos = text.find(key);
-    if (pos == string::npos) return 0;
-
-    size_t colon = text.find(':', pos + key.size());
-    if (colon == string::npos) return 0;
-
-    size_t i = colon + 1;
-    while (i < text.size() && isspace((unsigned char)text[i])) i++;
-
-    int value = 0;
-    bool found = false;
-    while (i < text.size() && isdigit((unsigned char)text[i])) {
-        value = value * 10 + (text[i] - '0');
-        found = true;
-        i++;
-    }
-    return found ? clampInt(value, 0, MAX_LEVELS) : 0;
+    return clampInt(j.value("last_completed_level", 0), 0, MAX_LEVELS);
 }
 
 bool runPenalty(int level, bool* windowClosed) {

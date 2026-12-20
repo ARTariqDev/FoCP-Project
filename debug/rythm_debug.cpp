@@ -71,7 +71,7 @@ RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebug
         y += bh + bgap;
     }
 
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Win (Skip)", font, s, mouse, {110, 240, 175, 220})) {
+    if (DrawDebugActionBtn({x, y, bw, bh}, "Skip Ritual (Win)", font, s, mouse, {110, 240, 175, 220})) {
         actions.instantWin = true;
     }
     y += bh + bgap;

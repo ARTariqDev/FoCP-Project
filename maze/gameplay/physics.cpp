@@ -226,11 +226,16 @@ static void finishChestChallenge(MazeGameState& state, MazeAudio& audio,
             );
         }
     } else {
-        // Failing the rhythm ritual alerts the stalker instead of launching the penalty.
+        // Failing the rhythm ritual alerts & enrages the stalker (1.6x speed for 15s)
+        // and seals the chest for 12s so the player can't re-open it to hide.
         state.monster.triggerAlert({row, col});
-        state.chestRetryCooldown = CHEST_RETRY_COOLDOWN;
+        state.monsterSpeedBoostTimer = MONSTER_FAIL_BOOST_DURATION;
+        state.chestRetryCooldown = CHEST_FAIL_COOLDOWN;
+        state.failedChest = {row, col};
+        state.chestBumpBannerCooldown = 1.5f;
         state.showBanner(
-            "RITUAL FAILED - The Stalker heard the chest! Run or press SPACE to lure!",
+            TextFormat("RITUAL FAILED - Stalker enraged (%.0fs)! Chest sealed (%.0fs)!",
+                       MONSTER_FAIL_BOOST_DURATION, CHEST_FAIL_COOLDOWN),
             BANNER_ERROR_COLOR, 4.5f
         );
     }
@@ -258,7 +263,8 @@ void updateChestRitualPrompt(MazeGameState& state, MazeAudio& audio,
 
     if (IsKeyPressed(KEY_ESCAPE)) {
         state.phase = GamePhase::PLAYING;
-        state.chestRetryCooldown = CHEST_RETRY_COOLDOWN;
+        state.chestRetryCooldown = CHEST_DEFER_COOLDOWN;
+        state.failedChest = {-1, -1};
         state.showBanner("RITUAL DEFERRED - Return to the chest when ready.",
                          BANNER_DEFAULT_COLOR, 2.5f);
         ResumeMusicStream(audio.ambience);
@@ -316,6 +322,20 @@ static void handleExitTile(MazeGameState& state, MazeAudio& audio,
     }
 }
 
+// Debug helper: unlocks remaining chests (saving their lore notes) and finishes the level.
+void debugSkipCurrentLevel(MazeGameState& state, MazeAudio& audio,
+                           const MazeCallbacks& callbacks) {
+    int total = state.maze.getTotalChests();
+    for (int i = state.keysCollected; i < total; i++) {
+        if (callbacks.onChestOpened) {
+            callbacks.onChestOpened(state.currentLevel, i);
+        }
+    }
+    state.keysCollected = total;
+    state.debugMode = false;
+    handleExitTile(state, audio, callbacks);
+}
+
 void checkTileInteractions(MazeGameState& state, MazeAudio& audio,
                            const MazeCallbacks& callbacks) {
     Player& player = state.player;
@@ -334,8 +354,18 @@ void checkTileInteractions(MazeGameState& state, MazeAudio& audio,
                 return;
             }
             Cell cell = state.maze.at(row, col);
-            if (cell == Cell::CHEST && state.chestRetryCooldown <= 0.0f) {
-                handleChestTile(state, audio, callbacks, row, col, exitUnlocked);
+            if (cell == Cell::CHEST) {
+                if (state.chestRetryCooldown <= 0.0f) {
+                    handleChestTile(state, audio, callbacks, row, col, exitUnlocked);
+                } else if (state.failedChest.row == row && state.failedChest.col == col
+                           && state.chestBumpBannerCooldown <= 0.0f) {
+                    state.chestBumpBannerCooldown = 1.2f;
+                    state.showBanner(
+                        TextFormat("CHEST SEALED - %.0fs left! Escape the Stalker!",
+                                   ceilf(state.chestRetryCooldown)),
+                        BANNER_ERROR_COLOR, 1.5f
+                    );
+                }
             } else if (cell == Cell::EXIT && exitUnlocked) {
                 handleExitTile(state, audio, callbacks);
             }

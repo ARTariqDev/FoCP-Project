@@ -3,8 +3,8 @@
 #include <string>
 #include <vector>
 
-// Stores collected notes and confession outcomes in notes.json.
-// Keeping this separate from level.json keeps save files simple and readable.
+// Stores collected notes and confession outcomes in data/notes.json.
+// Keeping this separate from data/level.json keeps save files simple and readable.
 struct NotesSaveData {
     std::vector<std::string> collectedNoteIds;
     std::vector<int> confessedLevels;

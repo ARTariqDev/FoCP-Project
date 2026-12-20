@@ -389,7 +389,7 @@ void drawChestCard(const TutAssets& a, Rectangle c, float s, float t) {
     }
 
     float row2Y = flowY + 115.0f * s;
-    drawCenteredText(a.sansFont.font, "10 GROWING LEVELS  (AUTO-SAVED TO level.json)",
+    drawCenteredText(a.sansFont.font, "10 GROWING LEVELS  (AUTO-SAVED TO data/level.json)",
                      c.x + c.width * 0.5f, row2Y, 14.0f * s, {175, 175, 190, 255});
     float miniSz = 30.0f * s;
     float mx = c.x + (c.width - (5 * miniSz + 4 * 8.0f * s)) * 0.5f;
@@ -430,7 +430,7 @@ void drawTimerCard(const TutAssets& a, Rectangle c, float s, float t) {
     DrawTextEx(a.sansFont.font, "Pause / Exit Menu", {c.x + 102.0f * s, utilY + 7.0f * s}, 16.0f * s, 0.8f, COL_TEXT);
     drawKey(a.sansFont.font, {c.x + 26.0f * s, utilY + 44.0f * s, 64.0f * s, 32.0f * s}, "M / L", 14.0f * s, false, s);
     DrawTextEx(a.sansFont.font, "Mute Audio / Toggle Lantern", {c.x + 102.0f * s, utilY + 51.0f * s}, 16.0f * s, 0.8f, COL_TEXT);
-    drawCenteredText(a.sansFont.font, "No time limit - best times save in highscores.json",
+    drawCenteredText(a.sansFont.font, "No time limit - best times save in data/highscores.json",
                      c.x + c.width * 0.5f, c.y + c.height - 42.0f * s, 14.0f * s, COL_SOFT);
 }
 
@@ -541,17 +541,34 @@ void drawRhythmCard(const TutAssets& a, Rectangle c, float s, float t) {
         float lx = hwy.x + i * lw;
         float fall = fmodf(t * 0.55f + i * 0.27f, 1.0f);
         float ny = hwy.y + fall * (hitY - hwy.y + keyH * 0.6f);
-        bool lit = fabsf(ny - hitY) <= keyH * 0.60f;
+        bool isHoldDemo = (i == 1); // Lane 2 (F / 2) demonstrates a HOLD note!
+        float tailH = isHoldDemo ? 78.0f * s : 0.0f;
+        bool holdingDemo = isHoldDemo && (ny >= hitY) && (ny - tailH <= hitY + keyH * 0.25f);
+        float drawY = holdingDemo ? hitY : ny;
+        bool lit = (fabsf(ny - hitY) <= keyH * 0.60f) || holdingDemo;
+
+        if (isHoldDemo) {
+            float barTop = drawY - tailH;
+            if (barTop < hwy.y) barTop = hwy.y;
+            if (drawY > barTop) {
+                float barW = lw * 0.28f;
+                Rectangle tailRec = {lx + (lw - barW) * 0.5f, barTop, barW, drawY - barTop};
+                DrawRectangleRec(tailRec, holdingDemo ? Color{250, 224, 130, 230} : Color{215, 165, 95, 185});
+                DrawRectangleLinesEx(tailRec, 2.0f, holdingDemo ? WHITE : Color{245, 220, 170, 220});
+            }
+        }
+
         drawKey(a.sansFont.font, {lx + 6.0f * s, hitY - keyH * 0.5f, lw - 12.0f * s, keyH}, laneLbls[i], 14.0f * s, lit, s);
 
         float nSz = lw * 0.42f;
-        drawFullTex(a.bonesTex, {lx + (lw - nSz) * 0.5f, ny - nSz * 0.34f, nSz, nSz * 0.68f});
+        drawFullTex(a.bonesTex, {lx + (lw - nSz) * 0.5f, drawY - nSz * 0.34f, nSz, nSz * 0.68f},
+                    holdingDemo ? Color{255, 238, 175, 255} : WHITE);
     }
     EndScissorMode();
     DrawRectangleLinesEx(hwy, 2.0f, {165, 135, 110, 220});
 
-    drawCenteredText(a.sansFont.font, "Press the key when the skull lands RIGHT ON the letter box!",
-                     c.x + c.width * 0.5f, hwy.y + hwy.height + 16.0f * s, 15.0f * s, COL_TEXT);
+    drawCenteredText(a.sansFont.font, "Press ON the letter box! HOLD keys through golden tails for +2 bonus.",
+                     c.x + c.width * 0.5f, hwy.y + hwy.height + 16.0f * s, 14.5f * s, COL_TEXT);
     drawCenteredText(a.sansFont.font, "Hit 50% to unlock the chest. Failing alerts the Stalker.",
                      c.x + c.width * 0.5f, hwy.y + hwy.height + 42.0f * s, 14.0f * s, {195, 165, 165, 255});
 }
@@ -634,7 +651,8 @@ bool RunSectionTutorial(TutorialSection section) {
             if (IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D)) mazePage = 1;
             if (IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A)) mazePage = 0;
         }
-        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ESCAPE)) {
+        // Short delay prevents a key held from the chest prompt from skipping the tutorial immediately
+        if (t > 0.35f && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsKeyPressed(KEY_ESCAPE))) {
             if (section == TutorialSection::MAZE && mazePage == 0 && !IsKeyPressed(KEY_ESCAPE)) {
                 mazePage = 1;
             } else {

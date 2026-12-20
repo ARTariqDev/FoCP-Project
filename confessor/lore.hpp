@@ -8,7 +8,7 @@
 struct LoreNote {
     int level;
     int chestIndex;          // 0-based chest inside that level
-    const char* id;          // saved in notes.json (e.g. "L1_N1")
+    const char* id;          // saved in data/notes.json (e.g. "L1_N1")
     const char* title;       // short heading shown on the paper card
     const char* headerLine;  // small top tag (like "St. Jude Clinic" or "Margin Scratch")
     const char* body;        // full text shown when expanded
@@ -28,8 +28,8 @@ struct LevelConfession {
     const char* introLine;
     const char* outroCorrect;
     const char* revelationSummary; // shown if the player survives the penalty
-    int seqQuestionCount;          // 1 or 2 sequence questions
-    ConfessorQuestion seqQuestions[2];
+    int seqQuestionCount;          // 1-2 on normal levels, 5 on Level 10 finale
+    ConfessorQuestion seqQuestions[5];
     ConfessorQuestion sinQuestion; // final "CONFESS YOUR SIN" prompt
 };
 

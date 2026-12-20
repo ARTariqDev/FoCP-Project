@@ -168,6 +168,9 @@ struct MazeGameState {
     float jumpscareTimer = 0.0f;
     float heartbeatTimer = 0.0f;
     float chestRetryCooldown = 0.0f;
+    float chestBumpBannerCooldown = 0.0f;
+    float monsterSpeedBoostTimer = 0.0f;
+    GridPos failedChest{-1, -1};
     bool monsterHasLos = false;
 
     bool paused = false;

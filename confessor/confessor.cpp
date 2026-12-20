@@ -1,4 +1,5 @@
 #include "confessor.hpp"
+#include "dialogues.hpp"
 #include "lore.hpp"
 #include "../debug/confessor_debug.hpp"
 #include "../debug/debug_ui.hpp"
@@ -608,16 +609,13 @@ static bool drawSpeechPanel(const ConfessorAssets& a, const char* speaker, const
 
 bool RunConfessorPrologue() {
     ConfessorAssets a = loadConfessorAssets();
+    ConfessorDialogues dlg = LoadConfessorDialogues();
 
-    // Simple step-by-step opening script (keeps Clara's identity a secret!)
-    const char* lines[6] = {
-        "Wake up. Sit still. The tape is running.",
-        "You stand between the living and the dead-trapped in purgatory.",
-        "Before the gate can open, every buried truth must be spoken aloud.",
-        "Can you recall your sins?",
-        "Of course not, poor soul. Grief always hollows out the memory first.",
-        "So I cast you into the dark below. Search your past. Bring me every torn page you find."
-    };
+    // All prologue lines & replies come straight from data/dialogues.json
+    const char* lines[6];
+    for (int i = 0; i < 6; i++) {
+        lines[i] = dlg.prologueLines[i].c_str();
+    }
 
     int step = 0;
     bool waitingForReply = false;
@@ -695,8 +693,8 @@ bool RunConfessorPrologue() {
                             24.0f * scale, {244, 232, 212, 255}, 1.0f);
 
             const char* replies[2] = {
-                "\"I... I can't remember.\"",
-                "\"Who are you? Where am I?\""
+                dlg.prologueReplies[0].c_str(),
+                dlg.prologueReplies[1].c_str()
             };
             for (int i = 0; i < 2; i++) {
                 Rectangle btn = {px + 34.0f * scale, py + (78.0f + i * 50.0f) * scale,
@@ -759,21 +757,27 @@ bool RunConfessorPrologue() {
 // =============================================================================
 
 enum class ConfessorPhase {
+    ARRIVAL,
     INTRO,
     QUESTION,
     CONFIRM,
     CORRECT_BEAT,
+    VERDICT_SUSPENSE,
+    VERDICT_REVEAL,
     OUTRO_CORRECT,
-    WRONG_FLASH
+    OUTRO_FAIL
 };
 
 ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) {
     const LevelConfession& chapter = GetLevelConfession(level);
+    ConfessorDialogues dlg = LoadConfessorDialogues();
+    const LevelDialogue& levelDlg = dlg.levels[(level >= 1 && level <= 10) ? (level - 1) : 0];
     ConfessorAssets a = loadConfessorAssets();
 
-    ConfessorPhase phase = ConfessorPhase::INTRO;
+    ConfessorPhase phase = ConfessorPhase::ARRIVAL;
     int qIndex = 0; // 0..seqQuestionCount-1 are sequence Qs, seqQuestionCount is Sin Q
     int pendingOption = -1;
+    bool verdictPassed = false;
     bool showArchive = false;
     bool hasExpandedNote = false;
     LoreNote expandedNote{};
@@ -825,32 +829,41 @@ ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) 
             ? chapter.sinQuestion
             : chapter.seqQuestions[qIndex];
         float tension = isSinPrompt ? 0.82f : (0.25f + 0.15f * qIndex);
-        if (phase == ConfessorPhase::WRONG_FLASH) tension = 1.0f;
+        if (phase == ConfessorPhase::VERDICT_SUSPENSE) tension = 0.95f;
+        if (phase == ConfessorPhase::VERDICT_REVEAL && !verdictPassed) tension = 1.0f;
+        if (phase == ConfessorPhase::OUTRO_FAIL) tension = 1.0f;
 
-        // Subtle heartbeat pulse during the final sin confession
-        if (isSinPrompt && phase != ConfessorPhase::OUTRO_CORRECT && phase != ConfessorPhase::WRONG_FLASH) {
+        // Subtle heartbeat pulse during the final sin confession & verdict suspense
+        if ((isSinPrompt && phase != ConfessorPhase::OUTRO_CORRECT && phase != ConfessorPhase::OUTRO_FAIL)
+            || phase == ConfessorPhase::VERDICT_SUSPENSE) {
             heartbeatTimer -= dt;
             if (heartbeatTimer <= 0.0f) {
                 playSfx(a.heartbeat);
-                heartbeatTimer = 1.55f;
+                heartbeatTimer = (phase == ConfessorPhase::VERDICT_SUSPENSE) ? 0.85f : 1.55f;
             }
         }
 
-        // Typewriter reveal for question / intro text
-        string activeStr = (phase == ConfessorPhase::INTRO)
-            ? ((level == 1)
-                ? string(chapter.introLine) + " Click the torn papers on the table to inspect them."
-                : string(chapter.introLine))
-            : (phase == ConfessorPhase::OUTRO_CORRECT)
-                ? string(chapter.outroCorrect)
-                : string(currentQ.prompt);
+        // Typewriter reveal for the active dialogue line (all fetched from data/dialogues.json!)
+        string activeStr;
+        if (phase == ConfessorPhase::ARRIVAL) activeStr = levelDlg.arrival;
+        else if (phase == ConfessorPhase::INTRO) {
+            activeStr = (level == 1)
+                ? (levelDlg.intro + " " + dlg.deskHintLevel1)
+                : levelDlg.intro;
+        } else if (phase == ConfessorPhase::OUTRO_CORRECT) {
+            activeStr = levelDlg.passOutro;
+        } else if (phase == ConfessorPhase::OUTRO_FAIL) {
+            activeStr = levelDlg.failOutro;
+        } else {
+            activeStr = currentQ.prompt;
+        }
         int fullLen = (int)activeStr.size();
         if (shownChars < fullLen) {
             typeTimer += dt;
             if (typeTimer >= 0.022f) {
                 typeTimer = 0.0f;
                 shownChars++;
-                if (shownChars % 3 == 0 && phase != ConfessorPhase::WRONG_FLASH) {
+                if (shownChars % 3 == 0 && phase != ConfessorPhase::VERDICT_REVEAL) {
                     playSfx(a.typeTick);
                 }
             }
@@ -858,10 +871,10 @@ ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) 
 
         BeginDrawing();
 
-        bool reelsSpinning = (phase != ConfessorPhase::WRONG_FLASH);
+        bool reelsSpinning = (phase != ConfessorPhase::OUTRO_FAIL &&
+                              !(phase == ConfessorPhase::VERDICT_REVEAL && !verdictPassed));
         drawConfessorRoom(a, w, h, timeSec, tension, wrongShake, reelsSpinning, chapter.chapterTitle);
 
-        // Desk papers are visible in INTRO and QUESTION phases (unless covered by expanded view)
         vector<LoreNote> deskPapers = dbg.unlockAllNotes
             ? (showArchive ? GetAllLoreNotes() : GetNotesForLevel(level))
             : getNotesByArchiveFilter(notesData, level, showArchive);
@@ -870,6 +883,20 @@ ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) 
             if (drawExpandedPaper(a, expandedNote, w, h, scale, mouse)) {
                 hasExpandedNote = false;
                 playSfx(a.paperPut);
+            }
+        } else if (phase == ConfessorPhase::ARRIVAL) {
+            string vis = activeStr.substr(0, shownChars < fullLen ? shownChars : fullLen);
+            if (phaseTimer > 0.25f &&
+                drawSpeechPanel(a, "THE CONFESSOR", vis, "[ENTER / CLICK]  CONTINUE",
+                                w, h, scale, {168, 130, 86, 220})) {
+                if (shownChars < fullLen) {
+                    shownChars = fullLen;
+                } else {
+                    phase = ConfessorPhase::INTRO;
+                    phaseTimer = 0.0f;
+                    shownChars = 0;
+                    playSfx(a.tapeClick);
+                }
             }
         } else if (phase == ConfessorPhase::INTRO) {
             bool toggle = false;
@@ -883,18 +910,18 @@ ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) 
                 hasExpandedNote = true;
                 playSfx(a.paperPick);
             } else {
-                string introText = (level == 1)
-                    ? string(chapter.introLine) + " Click the torn papers on the table to inspect them."
-                    : string(chapter.introLine);
-                int introLen = (int)introText.size();
-                string vis = introText.substr(0, shownChars < introLen ? shownChars : introLen);
+                string vis = activeStr.substr(0, shownChars < fullLen ? shownChars : fullLen);
                 if (phaseTimer > 0.25f &&
-                    drawSpeechPanel(a, "THE CONFESSOR", vis, "[ENTER / CLICK]  BEGIN CONFESSION",
+                    drawSpeechPanel(a, "THE CONFESSOR", vis, "[ENTER / CLICK]  BEGIN",
                                     w, h, scale, {168, 130, 86, 220})) {
-                    phase = ConfessorPhase::QUESTION;
-                    phaseTimer = 0.0f;
-                    shownChars = 0;
-                    playSfx(a.tapeClick);
+                    if (shownChars < fullLen) {
+                        shownChars = fullLen;
+                    } else {
+                        phase = ConfessorPhase::QUESTION;
+                        phaseTimer = 0.0f;
+                        shownChars = 0;
+                        playSfx(a.tapeClick);
+                    }
                 }
             }
         } else if (phase == ConfessorPhase::QUESTION) {
@@ -931,71 +958,106 @@ ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) 
                 playSfx(a.tapeClick);
             } else if (choice == 1) {
                 playSfx(a.stampConfirm);
-                if (pendingOption == currentQ.correctIndex) {
+                bool right = (pendingOption == currentQ.correctIndex);
+                if (isSinPrompt || !right) {
+                    // Build suspense before delivering the dramatic verdict!
+                    verdictPassed = right;
+                    phase = ConfessorPhase::VERDICT_SUSPENSE;
+                    phaseTimer = 0.0f;
+                    heartbeatTimer = 0.1f;
+                } else {
                     phase = ConfessorPhase::CORRECT_BEAT;
                     phaseTimer = 0.0f;
+                }
+            }
+        } else if (phase == ConfessorPhase::CORRECT_BEAT) {
+            drawSpeechPanel(a, "THE CONFESSOR", "...Noted. Continue.",
+                            "", w, h, scale, {120, 210, 165, 235});
+            if (phaseTimer >= 1.0f) {
+                qIndex++;
+                pendingOption = -1;
+                phase = ConfessorPhase::QUESTION;
+                phaseTimer = 0.0f;
+                shownChars = 0;
+                playSfx(a.tapeClick);
+            }
+        } else if (phase == ConfessorPhase::VERDICT_SUSPENSE) {
+            DrawRectangle(0, 0, w, h, {0, 0, 0, 120});
+            int dots = ((int)(phaseTimer * 2.5f)) % 4;
+            string line = dlg.verdictIntro.substr(0, dlg.verdictIntro.size() >= 3 ? dlg.verdictIntro.size() - 3 : dlg.verdictIntro.size());
+            for (int d = 0; d < dots; d++) line.push_back('.');
+            drawCenteredStr(a.serifFont.font, line.c_str(), w * 0.5f, h * 0.48f,
+                            34.0f * scale, {236, 222, 198, 255}, 1.8f);
+            if (phaseTimer >= 1.75f) {
+                phase = ConfessorPhase::VERDICT_REVEAL;
+                phaseTimer = 0.0f;
+                if (verdictPassed) {
+                    playSfx(a.bellToll);
                 } else {
-                    phase = ConfessorPhase::WRONG_FLASH;
-                    phaseTimer = 0.0f;
                     wrongShake = 1.0f;
                     playSfx(a.wrongGavel);
                     playSfx(a.tapeStop);
                 }
             }
-        } else if (phase == ConfessorPhase::CORRECT_BEAT) {
-            drawSpeechPanel(a, "THE CONFESSOR",
-                            isSinPrompt ? "You finally said it aloud." : "...Correct. Keep listening.",
-                            "", w, h, scale, {120, 210, 165, 235});
-            if (phaseTimer >= 1.15f) {
-                if (isSinPrompt) {
-                    phase = ConfessorPhase::OUTRO_CORRECT;
-                    phaseTimer = 0.0f;
-                    shownChars = 0;
-                    playSfx(a.bellToll);
-                } else {
-                    qIndex++;
-                    pendingOption = -1;
-                    phase = ConfessorPhase::QUESTION;
-                    phaseTimer = 0.0f;
-                    shownChars = 0;
-                    playSfx(a.tapeClick);
-                }
+        } else if (phase == ConfessorPhase::VERDICT_REVEAL) {
+            const char* word = (level >= 10)
+                ? (verdictPassed ? dlg.verdictFinalTrue.c_str() : dlg.verdictFinalFalse.c_str())
+                : (verdictPassed ? dlg.verdictTrue.c_str() : dlg.verdictFalse.c_str());
+            Color tint = verdictPassed ? Color{150, 245, 190, 255} : Color{240, 72, 72, 255};
+            Color flash = verdictPassed ? Color{110, 220, 175, 0} : Color{160, 16, 20, 0};
+            float fa = 1.0f - (phaseTimer / 1.45f);
+            if (fa < 0.0f) fa = 0.0f;
+            flash.a = (unsigned char)((verdictPassed ? 65 : 145) * fa);
+            DrawRectangle(0, 0, w, h, flash);
+
+            drawCenteredStr(a.sansFont.font, dlg.verdictIntro.c_str(), w * 0.5f, h * 0.39f,
+                            20.0f * scale, {220, 205, 185, 225}, 1.4f);
+            drawCenteredStr(a.serifFont.font, word, w * 0.5f, h * 0.46f,
+                            72.0f * scale, tint, 4.0f);
+            if (phaseTimer >= 1.55f) {
+                phase = verdictPassed ? ConfessorPhase::OUTRO_CORRECT : ConfessorPhase::OUTRO_FAIL;
+                phaseTimer = 0.0f;
+                shownChars = 0;
             }
         } else if (phase == ConfessorPhase::OUTRO_CORRECT) {
-            string vis = string(chapter.outroCorrect).substr(0, shownChars < fullLen ? shownChars : fullLen);
+            string vis = activeStr.substr(0, shownChars < fullLen ? shownChars : fullLen);
             const char* cont = (level >= 10)
                 ? "[ENTER / CLICK]  STEP INTO THE MORNING"
-                : "[ENTER / CLICK]  PROCEED TO NEXT LEVEL";
-            if (phaseTimer > 0.45f &&
-                drawSpeechPanel(a, "THE CONFESSOR - CONFESSION ACCEPTED", vis, cont,
+                : "[ENTER / CLICK]  DESCEND";
+            if (phaseTimer > 0.35f &&
+                drawSpeechPanel(a, "THE CONFESSOR", vis, cont,
                                 w, h, scale, {135, 225, 175, 240})) {
-                outcome = ConfessorOutcome::PASSED;
-                done = true;
+                if (shownChars < fullLen) {
+                    shownChars = fullLen;
+                } else {
+                    outcome = ConfessorOutcome::PASSED;
+                    done = true;
+                }
             }
-        } else if (phase == ConfessorPhase::WRONG_FLASH) {
-            float flashA = 1.0f - (phaseTimer / 1.55f);
-            if (flashA < 0.0f) flashA = 0.0f;
-            DrawRectangle(0, 0, w, h, {150, 16, 20, (unsigned char)(140 * flashA)});
-            drawCenteredStr(a.serifFont.font, "LIES.", w * 0.5f, h * 0.44f,
-                            68.0f * scale, {255, 220, 210, 255}, 3.0f);
-            drawCenteredStr(a.sansFont.font, "FACE THE NIGHT WATCH PENALTY",
-                            w * 0.5f, h * 0.56f, 22.0f * scale, {255, 185, 175, 240}, 1.5f);
-            if (phaseTimer > 1.05f) {
-                drawFadeOverlay(w, h, (phaseTimer - 1.05f) / 0.50f);
-            }
-            if (phaseTimer >= 1.55f) {
-                outcome = ConfessorOutcome::FAILED_NEED_PENALTY;
-                done = true;
+        } else if (phase == ConfessorPhase::OUTRO_FAIL) {
+            string vis = activeStr.substr(0, shownChars < fullLen ? shownChars : fullLen);
+            if (phaseTimer > 0.35f &&
+                drawSpeechPanel(a, "THE CONFESSOR", vis, "[ENTER / CLICK]  TO THE DUNGEON",
+                                w, h, scale, {215, 72, 68, 240})) {
+                if (shownChars < fullLen) {
+                    shownChars = fullLen;
+                } else {
+                    outcome = ConfessorOutcome::FAILED_NEED_PENALTY;
+                    done = true;
+                }
             }
         }
 
-        // Unified Ctrl+D Confessor debug overlay
-        const char* pName = (phase == ConfessorPhase::INTRO) ? "INTRO"
+        // Unified Ctrl+Q / F1 Confessor debug overlay
+        const char* pName = (phase == ConfessorPhase::ARRIVAL) ? "ARRIVAL"
+                          : (phase == ConfessorPhase::INTRO) ? "INTRO"
                           : (phase == ConfessorPhase::QUESTION) ? "QUESTION"
                           : (phase == ConfessorPhase::CONFIRM) ? "CONFIRM"
                           : (phase == ConfessorPhase::CORRECT_BEAT) ? "CORRECT"
-                          : (phase == ConfessorPhase::OUTRO_CORRECT) ? "OUTRO"
-                          : "PENALTY";
+                          : (phase == ConfessorPhase::VERDICT_SUSPENSE) ? "VERDICT..."
+                          : (phase == ConfessorPhase::VERDICT_REVEAL) ? "VERDICT"
+                          : (phase == ConfessorPhase::OUTRO_CORRECT) ? "OUTRO OK"
+                          : "OUTRO FAIL";
         ConfessorDebugActions dbgAct = DrawConfessorDebugPanel(
             dbg, level, pName, qIndex + 1, chapter.seqQuestionCount,
             isSinPrompt, currentQ.correctIndex, a.sansFont.font, h, mouse
@@ -1042,6 +1104,8 @@ ConfessorOutcome RunConfessorSection(int level, const NotesSaveData& notesData) 
 
 bool RunRevelationScreen(int level, const NotesSaveData& notesData) {
     const LevelConfession& chapter = GetLevelConfession(level);
+    ConfessorDialogues dlg = LoadConfessorDialogues();
+    const LevelDialogue& levelDlg = dlg.levels[(level >= 1 && level <= 10) ? (level - 1) : 0];
     ConfessorAssets a = loadConfessorAssets();
 
     bool showArchive = false;
@@ -1056,8 +1120,15 @@ bool RunRevelationScreen(int level, const NotesSaveData& notesData) {
         }
     }
 
+    // 3-beat post-penalty dialogue:
+    //   0 = revelation_intro
+    //   1 = revelation_line (truth revealed aloud + true sin callout)
+    //   2 = pass_outro (smooth lead-in to next level or ending)
+    int beat = 0;
     float timeSec = 0.0f;
-    float enterDelay = 0.0f;
+    float beatTimer = 0.0f;
+    float typeTimer = 0.0f;
+    int shownChars = 0;
     playSfx(a.bellToll);
 
     bool done = false;
@@ -1065,7 +1136,7 @@ bool RunRevelationScreen(int level, const NotesSaveData& notesData) {
         float dt = GetFrameTime();
         if (dt > 0.05f) dt = 0.05f;
         timeSec += dt;
-        enterDelay += dt;
+        beatTimer += dt;
         if (a.hasDrone) UpdateMusicStream(a.drone);
 
         int w = GetRenderWidth();
@@ -1074,8 +1145,24 @@ bool RunRevelationScreen(int level, const NotesSaveData& notesData) {
         if (scale < 0.80f) scale = 0.80f;
         Vector2 mouse = getMouseRenderPos(w, h);
 
+        // Pick the active Confessor line from data/dialogues.json
+        string activeStr;
+        if (beat == 0) activeStr = dlg.revelationIntro;
+        else if (beat == 1) activeStr = levelDlg.revelationLine;
+        else activeStr = levelDlg.passOutro;
+
+        int fullLen = (int)activeStr.size();
+        if (shownChars < fullLen) {
+            typeTimer += dt;
+            if (typeTimer >= 0.022f) {
+                typeTimer = 0.0f;
+                shownChars++;
+                if (shownChars % 3 == 0) playSfx(a.typeTick);
+            }
+        }
+
         BeginDrawing();
-        drawConfessorRoom(a, w, h, timeSec, 0.2f, 0.0f, true, chapter.chapterTitle);
+        drawConfessorRoom(a, w, h, timeSec, (beat == 1) ? 0.35f : 0.2f, 0.0f, true, chapter.chapterTitle);
 
         vector<LoreNote> deskPapers = getNotesByArchiveFilter(notesData, level, showArchive);
 
@@ -1095,55 +1182,69 @@ bool RunRevelationScreen(int level, const NotesSaveData& notesData) {
                 expandedNote = deskPapers[clickedPaper];
                 hasExpandedNote = true;
                 playSfx(a.paperPick);
-            }
+            } else {
+                string vis = activeStr.substr(0, shownChars < fullLen ? shownChars : fullLen);
+                bool advance = false;
 
-            // Revelation panel showing true sequence + sin to confess
-            float panelW = w * 0.72f;
-            float panelH = h * 0.36f;
-            float panelX = (w - panelW) * 0.5f;
-            float panelY = h * 0.36f;
-            drawPixelBox({panelX, panelY, panelW, panelH}, {10, 8, 10, 242}, {226, 200, 152, 240}, 3.0f);
+                if (beat == 1) {
+                    // Taller dialogue box so the Confessor's truth and the TRUE SIN line stay readable
+                    float panelW = w * 0.70f;
+                    float panelH = 214.0f * scale;
+                    float panelX = (w - panelW) * 0.5f;
+                    float panelY = h * 0.48f;
+                    drawPixelBox({panelX, panelY, panelW, panelH}, {8, 8, 10, 240}, {226, 200, 152, 240}, 3.0f);
 
-            drawCenteredStr(a.serifFont.font, "YOU SURVIVED - THE TRUTH REVEALED",
-                            w * 0.5f, panelY + 14.0f * scale, 22.0f * scale, {245, 214, 148, 255}, 1.2f);
+                    DrawTextEx(a.sansFont.font, "THE CONFESSOR",
+                               {panelX + 22.0f * scale, panelY + 14.0f * scale},
+                               15.0f * scale, 1.4f, {222, 184, 128, 255});
 
-            float y = panelY + 52.0f * scale;
-            DrawTextEx(a.sansFont.font, "TRUE SEQUENCE OF EVENTS:",
-                       {panelX + 24.0f * scale, y}, 14.0f * scale, 1.1f, {212, 174, 120, 255});
-            y = drawWrappedText(a.serifFont.font, chapter.revelationSummary,
-                                {panelX + 24.0f * scale, y + 20.0f * scale, panelW - 48.0f * scale, 90.0f * scale},
-                                18.0f * scale, 23.0f * scale, {242, 232, 212, 255}, 0.5f);
+                    drawWrappedText(a.serifFont.font, vis,
+                                    {panelX + 22.0f * scale, panelY + 42.0f * scale, panelW - 44.0f * scale, 82.0f * scale},
+                                    20.0f * scale, 25.0f * scale, {244, 234, 216, 255}, 0.6f);
 
-            y += 10.0f * scale;
-            DrawTextEx(a.sansFont.font, "THE SIN YOU HAD TO CONFESS:",
-                       {panelX + 24.0f * scale, y}, 14.0f * scale, 1.1f, {236, 116, 108, 255});
-            const char* trueSin = chapter.sinQuestion.options[chapter.sinQuestion.correctIndex];
-            drawWrappedText(a.serifFont.font, trueSin,
-                            {panelX + 24.0f * scale, y + 20.0f * scale, panelW - 48.0f * scale, 60.0f * scale},
-                            18.5f * scale, 23.0f * scale, {255, 218, 206, 255}, 0.5f);
+                    const char* trueSin = chapter.sinQuestion.options[chapter.sinQuestion.correctIndex];
+                    string sinLine = string("TRUE SIN: ") + trueSin;
+                    DrawLineEx({panelX + 22.0f * scale, panelY + panelH - 80.0f * scale},
+                               {panelX + panelW - 22.0f * scale, panelY + panelH - 80.0f * scale},
+                               1.5f, {150, 118, 80, 180});
+                    drawWrappedText(a.sansFont.font, sinLine,
+                                    {panelX + 22.0f * scale, panelY + panelH - 70.0f * scale, panelW - 44.0f * scale, 40.0f * scale},
+                                    14.5f * scale, 18.0f * scale, {242, 168, 152, 255}, 0.5f);
 
-            // Continue button
-            Rectangle btn = {w * 0.5f - 150.0f * scale, panelY + panelH - 48.0f * scale, 300.0f * scale, 36.0f * scale};
-            bool hover = CheckCollisionPointRec(mouse, btn);
-            DrawRectangleRounded(btn, 0.16f, 6, hover ? Color{92, 68, 42, 245} : Color{56, 40, 26, 235});
-            DrawRectangleLinesEx(btn, 1.6f, {225, 188, 128, 235});
-            const char* btnText = (level >= 10) ? "CONTINUE TO ENDING" : "CONTINUE TO NEXT LEVEL";
-            drawCenteredStr(a.sansFont.font, btnText, btn.x + btn.width * 0.5f,
-                            btn.y + 9.0f * scale, 15.0f * scale, {246, 234, 212, 255}, 0.9f);
+                    drawCenteredStr(a.sansFont.font, "[ENTER / CLICK]  CONTINUE", w * 0.5f,
+                                    panelY + panelH - 28.0f * scale, 14.5f * scale, {214, 190, 146, 235}, 1.0f);
 
-            if (enterDelay > 0.6f && !hasExpandedNote &&
-                (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) ||
-                 (hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))) {
-                playSfx(a.tapeClick);
-                done = true;
+                    advance = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE) || IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+                } else {
+                    const char* prompt = (beat == 2)
+                        ? ((level >= 10) ? "[ENTER / CLICK]  CONTINUE TO ENDING" : "[ENTER / CLICK]  CONTINUE TO NEXT LEVEL")
+                        : "[ENTER / CLICK]  CONTINUE";
+                    advance = drawSpeechPanel(a, "THE CONFESSOR", vis, prompt,
+                                              w, h, scale, {226, 200, 152, 230});
+                }
+
+                if (beatTimer > 0.28f && advance) {
+                    if (shownChars < fullLen) {
+                        shownChars = fullLen;
+                    } else if (beat < 2) {
+                        beat++;
+                        beatTimer = 0.0f;
+                        typeTimer = 0.0f;
+                        shownChars = 0;
+                        playSfx(a.tapeClick);
+                    } else {
+                        playSfx(a.tapeClick);
+                        done = true;
+                    }
+                }
             }
         }
 
-    // Smooth fade-in on entering the Revelation screen
-    float introFade = 0.0f;
-    if (timeSec < 0.55f) introFade = 1.0f - (timeSec / 0.55f);
-    drawFadeOverlay(w, h, introFade);
-    EndDrawing();
+        // Smooth fade-in on entering the Revelation screen
+        float introFade = 0.0f;
+        if (timeSec < 0.55f) introFade = 1.0f - (timeSec / 0.55f);
+        drawFadeOverlay(w, h, introFade);
+        EndDrawing();
     }
 
     bool ok = !WindowShouldClose();

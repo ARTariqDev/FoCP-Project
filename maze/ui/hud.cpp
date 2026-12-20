@@ -540,7 +540,7 @@ void drawChestRitualPrompt(const MazeGameState& state, const MazeTextures& textu
                    fontSize, 1.0f, color);
     };
 
-    drawCentered("START DANCING TO COLLECT LORE",
+    drawCentered("START THE RITUAL TO COLLECT LORE",
                  panel.y + 130.0f * scale, 19.0f * scale, {255, 228, 218, 255});
     const int rhythmLevel = getRhythmLevelForChest(
         state.maze.getTotalChests(), state.keysCollected);
@@ -555,7 +555,7 @@ void drawChestRitualPrompt(const MazeGameState& state, const MazeTextures& textu
         40.0f * scale
     };
     drawPixelBox(startButton, {62, 12, 19, 255}, {228, 54, 64, 255}, 2.5f * scale);
-    drawCentered("PRESS ENTER OR SPACE TO DANCE",
+    drawCentered("PRESS ENTER OR SPACE TO BEGIN",
                  startButton.y + 11.0f * scale, 13.0f * scale, WHITE);
     drawCentered("ESC: LEAVE THE CHEST FOR NOW",
                  panel.y + panel.height - 23.0f * scale, 10.0f * scale,

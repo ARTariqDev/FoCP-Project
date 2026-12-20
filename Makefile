@@ -7,7 +7,7 @@
 # Optional override on Windows if raylib is in a custom folder:
 #   mingw32-make RAYLIB_PATH=C:/raylib/raylib/src run
 
-CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug
+CXXFLAGS := -std=c++17 -Wall -Wextra -O2 -Imaze -Imonster -Ipenalty -Irythm -Iconfessor -Idebug -Ithird_party
 GAMES := game maze rythm penalty
 GAME := $(word 2,$(MAKECMDGOALS))
 
@@ -81,7 +81,7 @@ MAZE_HDRS := maze/maze_section.hpp maze/maze.hpp maze/levels.hpp maze/core/confi
 PENALTY_SRCS := $(wildcard penalty/core/*.cpp penalty/resources/*.cpp penalty/world/*.cpp penalty/gameplay/*.cpp penalty/loop/*.cpp penalty/lighting/*.cpp penalty/ui/*.cpp penalty/screens/*.cpp)
 PENALTY_HDRS := penalty/penalty.hpp penalty/internal.hpp
 CONFESSOR_SRCS := confessor/lore.cpp confessor/notes_save.cpp confessor/confessor.cpp
-CONFESSOR_HDRS := confessor/lore.hpp confessor/notes_save.hpp confessor/confessor.hpp
+CONFESSOR_HDRS := confessor/lore.hpp confessor/notes_save.hpp confessor/confessor.hpp confessor/dialogues.hpp third_party/json.hpp
 DEBUG_SRCS := debug/rythm_debug.cpp debug/penalty_debug.cpp debug/confessor_debug.cpp
 DEBUG_HDRS := debug/debug_ui.hpp debug/rythm_debug.hpp debug/penalty_debug.hpp debug/confessor_debug.hpp
 
