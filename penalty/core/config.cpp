@@ -2,17 +2,20 @@
 
 using penalty::clampf;
 
-// Difficulty by level. Levels 1-2 are early, 3-5 mid, 6+ late. Everything
-// except the beam sizes gets tighter as the level goes up.
+// Difficulty by level. Starts with 1 monster and adds 1 every two levels,
+// capped at 4 (one per passage). Everything except beam sizes tightens too.
 PenaltyConfig GetPenaltyConfigForLevel(int level) {
     if (level < 1) level = 1;
     int tier = level - 1;
     if (tier > 6) tier = 6;
 
+    int maxThreats = 1 + (level - 1) / 2;
+    if (maxThreats > PENALTY_NUM_ENTRIES) maxThreats = PENALTY_NUM_ENTRIES;
+
     PenaltyConfig cfg = {};
     cfg.level                = level;
     cfg.shiftDuration        = 24.0f + tier * 3.0f;
-    cfg.maxConcurrentThreats = (level <= 2) ? 1 : (level <= 5) ? 2 : 3;
+    cfg.maxConcurrentThreats = maxThreats;
     cfg.spawnCooldownMin     = clampf(3.6f - tier * 0.28f, 1.9f, 3.6f);
     cfg.spawnCooldownMax     = clampf(5.0f - tier * 0.34f, 2.9f, 5.0f);
     cfg.breakInDurationMin   = clampf(10.5f - tier * 0.65f, 6.5f, 10.5f);

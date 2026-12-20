@@ -13,7 +13,7 @@ enum Screen { MENU, PLAYING };
 
 const int WIDTH      = 1280;
 const int HEIGHT     = 720;
-const int LAST_LEVEL = 6;
+const int LAST_LEVEL = 8;
 
 void drawMenu(const PenaltyAssets& assets, int level, int cleared) {
     ClearBackground(Color{ 10, 10, 14, 255 });
@@ -52,7 +52,7 @@ void drawMenu(const PenaltyAssets& assets, int level, int cleared) {
     drawUiText(&assets, TextFormat("Flash recharge    :  %.2fs", cfg.flashCooldown), x, y + 120.0f, 20.0f, text);
 
     drawCenteredText(&assets, "[ENTER / SPACE / CLICK]  BEGIN", 510.0f, 28.0f, Color{ 255, 242, 195, 255 });
-    drawCenteredText(&assets, "LEFT / RIGHT or 1-6: pick level   |   A W D S: look around   |   CLICK / SPACE: flash",
+    drawCenteredText(&assets, "LEFT / RIGHT or 1-8: pick level   |   A W D S: look around   |   CLICK / SPACE: flash",
                      580.0f, 18.0f, Color{ 185, 182, 190, 225 });
     drawCenteredText(&assets, "F1: debug   |   ESC: quit", 608.0f, 18.0f, Color{ 185, 182, 190, 225 });
 }

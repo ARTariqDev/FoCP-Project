@@ -111,7 +111,7 @@ bool RunPenaltySection(int level, bool* outWindowClosed) {
     LoadPenaltyAssets(&assets);
 
     PenaltyState penalty{};
-    int penaltyLevel = std::clamp(level, 1, 6);
+    int penaltyLevel = std::max(1, level);
     InitPenalty(&penalty, penaltyLevel, viewW, viewH);
     penalty.attemptCount = 0;
     ResetPenalty(&penalty, penaltyLevel);
