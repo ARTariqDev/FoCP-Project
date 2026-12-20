@@ -1,5 +1,6 @@
 #include "rythm.hpp"
 #include "helpers.hpp"
+#include "../ui_fonts.hpp"
 #include "../debug/debug_ui.hpp"
 #include "../debug/rythm_debug.hpp"
 #include "../ui_fonts.hpp"
@@ -195,17 +196,7 @@ void DrawDungeonBackdrop(const TextureSet& textures, int screenW, int screenH, C
 }
 
 void DrawPixelFrame(Rectangle rectangle, int borderSize, Color fill, Color border) {
-    rectangle = PixelAligned(rectangle);
-    const int x = static_cast<int>(rectangle.x);
-    const int y = static_cast<int>(rectangle.y);
-    const int width = static_cast<int>(rectangle.width);
-    const int height = static_cast<int>(rectangle.height);
-    const int thickness = std::max(1, borderSize);
-    DrawRectangle(x, y, width, height, fill);
-    DrawRectangle(x, y, width, thickness, border);
-    DrawRectangle(x, y + height - thickness, width, thickness, border);
-    DrawRectangle(x, y, thickness, height, border);
-    DrawRectangle(x + width - thickness, y, thickness, height, border);
+    drawPixelBox(PixelAligned(rectangle), fill, border, static_cast<float>(std::max(1, borderSize)));
 }
 
 void DrawPixelBulb(float centerX, float centerY, int unit, float brightness) {
@@ -233,16 +224,7 @@ void DrawPixelBulb(float centerX, float centerY, int unit, float brightness) {
 }
 
 void DrawPixelBorder(Rectangle rectangle, int borderSize, Color border) {
-    rectangle = PixelAligned(rectangle);
-    const int x = static_cast<int>(rectangle.x);
-    const int y = static_cast<int>(rectangle.y);
-    const int width = static_cast<int>(rectangle.width);
-    const int height = static_cast<int>(rectangle.height);
-    const int thickness = std::max(1, borderSize);
-    DrawRectangle(x, y, width, thickness, border);
-    DrawRectangle(x, y + height - thickness, width, thickness, border);
-    DrawRectangle(x, y, thickness, height, border);
-    DrawRectangle(x + width - thickness, y, thickness, height, border);
+    drawPixelBox(PixelAligned(rectangle), BLANK, border, static_cast<float>(std::max(1, borderSize)));
 }
 
 void DrawFontText(Font font, const char* text, Vector2 position, float size, Color tint, float spacing = 1.0f) {
@@ -251,12 +233,7 @@ void DrawFontText(Font font, const char* text, Vector2 position, float size, Col
 }
 
 void DrawCenteredText(Font font, const char* text, float centerX, float y, float size, Color tint, float spacing = 1.0f) {
-    size = roundf(size);
-    spacing = roundf(spacing);
-    centerX = roundf(centerX);
-    y = roundf(y);
-    const Vector2 dimensions = MeasureTextEx(font, text, size, spacing);
-    DrawFontText(font, text, Vector2{roundf(centerX - dimensions.x * 0.5f), y}, size, tint, spacing);
+    DrawCenteredTextEx(font, text, roundf(centerX), roundf(y), roundf(size), tint, roundf(spacing));
 }
 
 std::vector<Note> BuildChart(float levelDuration, float sectionBreak, int level) {

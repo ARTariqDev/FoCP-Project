@@ -3,7 +3,7 @@
 #include "../penalty/internal.hpp"
 
 PenaltyDebugActions DrawPenaltyDebugPanel(const PenaltyState& s, const PenaltyAssets* a,
-                                          bool freezeShift, Vector2 mouse) {
+                                          bool freezeShift, Vector2 /*mouse*/) {
     PenaltyDebugActions actions{};
     if (!s.showDebugOverlay) return actions;
 
@@ -53,14 +53,12 @@ PenaltyDebugActions DrawPenaltyDebugPanel(const PenaltyState& s, const PenaltyAs
     float bh = 30.0f * scale;
     float bgap = 6.0f * scale;
 
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Survive (Skip)", font, scale, mouse, {110, 240, 175, 220})) actions.instantSurvive = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Trigger Jumpscare", font, scale, mouse, {235, 95, 95, 220})) actions.triggerJumpscare = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Force Spawn Threat", font, scale, mouse, {235, 195, 110, 220})) actions.forceSpawn = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, freezeShift ? "Freeze Shift: ON" : "Freeze Shift: OFF",
-                           font, scale, mouse, freezeShift ? Color{140, 225, 250, 245} : Color{135, 145, 140, 190})) actions.toggleFreeze = true;
+    DebugBtnStack btns{x, y, bw, bh, bgap, font, scale};
+    if (btns.button("Instant Survive (Skip)", {110, 240, 175, 220})) actions.instantSurvive = true;
+    if (btns.button("Trigger Jumpscare", {235, 95, 95, 220})) actions.triggerJumpscare = true;
+    if (btns.button("Force Spawn Threat", {235, 195, 110, 220})) actions.forceSpawn = true;
+    if (btns.button(freezeShift ? "Freeze Shift: ON" : "Freeze Shift: OFF",
+                    freezeShift ? Color{140, 225, 250, 245} : Color{135, 145, 140, 190})) actions.toggleFreeze = true;
 
     return actions;
 }

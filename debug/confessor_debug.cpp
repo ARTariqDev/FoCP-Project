@@ -5,7 +5,7 @@ ConfessorDebugActions DrawConfessorDebugPanel(ConfessorDebugState& dbg, int leve
                                               const char* phaseName, int questionNum,
                                               int totalQuestions, bool isSinPrompt,
                                               int correctOptionIndex, Font font,
-                                              int screenH, Vector2 mouse) {
+                                              int screenH, Vector2 /*mouse*/) {
     ConfessorDebugActions actions{};
     if (!dbg.enabled) return actions;
 
@@ -38,17 +38,14 @@ ConfessorDebugActions DrawConfessorDebugPanel(ConfessorDebugState& dbg, int leve
     float bh = 30.0f * s;
     float bgap = 6.0f * s;
 
-    if (DrawDebugActionBtn({x, y, bw, bh}, dbg.highlightCorrect ? "Highlight Ans: ON" : "Highlight Ans: OFF",
-                           font, s, mouse, dbg.highlightCorrect ? Color{110, 245, 185, 245} : Color{135, 145, 140, 190})) dbg.highlightCorrect = !dbg.highlightCorrect;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Pick Correct Answer", font, s, mouse, {140, 225, 250, 230})) actions.pickCorrect = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Pass (Skip)", font, s, mouse, {110, 240, 175, 220})) actions.instantPass = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Trigger Penalty", font, s, mouse, {235, 95, 95, 220})) actions.triggerPenalty = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, dbg.unlockAllNotes ? "All Notes: ON" : "All Notes: OFF",
-                           font, s, mouse, dbg.unlockAllNotes ? Color{235, 195, 110, 245} : Color{135, 145, 140, 190})) dbg.unlockAllNotes = !dbg.unlockAllNotes;
+    DebugBtnStack btns{x, y, bw, bh, bgap, font, s};
+    if (btns.button(dbg.highlightCorrect ? "Highlight Ans: ON" : "Highlight Ans: OFF",
+                    dbg.highlightCorrect ? Color{110, 245, 185, 245} : Color{135, 145, 140, 190})) dbg.highlightCorrect = !dbg.highlightCorrect;
+    if (btns.button("Pick Correct Answer", {140, 225, 250, 230})) actions.pickCorrect = true;
+    if (btns.button("Instant Pass (Skip)", {110, 240, 175, 220})) actions.instantPass = true;
+    if (btns.button("Trigger Penalty", {235, 95, 95, 220})) actions.triggerPenalty = true;
+    if (btns.button(dbg.unlockAllNotes ? "All Notes: ON" : "All Notes: OFF",
+                    dbg.unlockAllNotes ? Color{235, 195, 110, 245} : Color{135, 145, 140, 190})) dbg.unlockAllNotes = !dbg.unlockAllNotes;
 
     return actions;
 }

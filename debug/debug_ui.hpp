@@ -54,3 +54,16 @@ inline bool DrawDebugActionBtn(Rectangle rec, const char* label, Font font,
     ApplyDarkDebugGuiStyle(font, scale, borderCol);
     return GuiButton(rec, label) != 0;
 }
+
+// Simple vertical button stack helper so debug panels don't repeat y += h + gap.
+struct DebugBtnStack {
+    float x, y, w, h, gap;
+    Font font;
+    float scale;
+
+    bool button(const char* label, Color borderCol) {
+        bool clicked = DrawDebugActionBtn({x, y, w, h}, label, font, scale, {}, borderCol);
+        y += h + gap;
+        return clicked;
+    }
+};

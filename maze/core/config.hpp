@@ -34,9 +34,8 @@ const float STAMINA_REGEN_WALK = 16.0f;
 const float STAMINA_REGEN_DELAY = 0.45f;
 const float EXHAUSTION_RECOVERY = 25.0f;
 
-// Lure, timer, jumpscare
+// Lure, jumpscare
 const float LURE_DURATION = 5.0f;
-const float LOW_TIME_WARNING_SEC = 15.0f;
 const float JUMPSCARE_DURATION = 1.15f;
 
 // Animation & sprite sheets
@@ -100,7 +99,6 @@ const float VOL_CHASE_STING = 0.78f;
 const float VOL_HEARTBEAT = 0.65f;
 const float VOL_JUMPSCARE = 0.92f;
 const float VOL_LEVEL_CLEAR = 0.80f;
-const float VOL_TIMER_TICK = 0.55f;
 const float VOL_AMBIENCE = 0.34f;
 
 // Decor spawn chances & wall spacing
@@ -138,12 +136,3 @@ const Color BANNER_ERROR_COLOR = {245, 115, 115, 255};
 const Color BANNER_UNLOCK_COLOR = {140, 250, 210, 255};
 const Color BANNER_LEVEL_START_COLOR = {170, 235, 210, 255};
 const Color BANNER_LURE_COLOR = {140, 225, 245, 255};
-
-// Lore notes shown when opening chests
-const char* const LORE_NOTES[5] = {
-    "Lore Note I: \"The bells stopped ringing the night The Confessor sealed the choir.\"",
-    "Lore Note II: \"Every corridor loops back for those who listen to the rhythm in the dark.\"",
-    "Lore Note III: \"He counts our footsteps from the nave. Never stop moving when the beat turns.\"",
-    "Lore Note IV: \"Five iron seals bind the outer gate; five truths buried in the dead ends.\"",
-    "Lore Note V: \"The last key turns. Step through the perimeter gate and face The Confessor.\""
-};

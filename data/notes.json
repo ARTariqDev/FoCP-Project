@@ -2,25 +2,10 @@
   "collected_notes": [
     "L1_N1",
     "L1_N2",
-    "L1_N3",
-    "L2_N1",
-    "L2_N2",
-    "L2_N3",
-    "L10_N1",
-    "L10_N2",
-    "L10_N3",
-    "L10_N4",
-    "L10_N5",
-    "L10_N6",
-    "L10_N7",
-    "L10_N8",
-    "L10_N9",
-    "L10_N10"
+    "L1_N3"
   ],
   "confessed_levels": [
-    1,
-    2,
-    10
+    1
   ],
   "penalty_revealed_levels": []
 }

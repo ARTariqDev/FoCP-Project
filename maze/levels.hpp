@@ -13,7 +13,6 @@ struct LevelConfig {
     int cols = 21;
     int chestCount = 0;
     int lureCount = 3;
-    float timeLimitSec = 65.0f;
 
     float monsterSearchSpeed = 75.0f;
     float monsterInvestigateSpeed = 100.0f;
@@ -34,7 +33,6 @@ inline LevelConfig makeFallbackLevelConfig(int level) {
     cfg.cols = 19 + 2 * level;
     cfg.chestCount = (level + 1) / 2;
     cfg.lureCount = 3 + (level - 1) / 2;
-    cfg.timeLimitSec = 65.0f + (level - 1) * 18.0f + cfg.chestCount * 12.0f;
     cfg.monsterSearchSpeed = 75.0f + (level - 1) * 5.0f;
     cfg.monsterInvestigateSpeed = 100.0f + (level - 1) * 5.0f;
     cfg.monsterChaseSpeed = 135.0f + (level - 1) * 7.0f;
@@ -70,7 +68,6 @@ inline const LevelConfig& getLevelConfig(int level) {
                     c.cols = item.value("cols", c.cols);
                     c.chestCount = item.value("chest_count", c.chestCount);
                     c.lureCount = item.value("lure_count", c.lureCount);
-                    c.timeLimitSec = item.value("time_limit_sec", c.timeLimitSec);
                     c.monsterSearchSpeed = item.value("monster_search_speed", c.monsterSearchSpeed);
                     c.monsterInvestigateSpeed = item.value("monster_investigate_speed", c.monsterInvestigateSpeed);
                     c.monsterChaseSpeed = item.value("monster_chase_speed", c.monsterChaseSpeed);

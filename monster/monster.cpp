@@ -2,46 +2,32 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
-#include <ctime>
 #include <queue>
 
 using namespace std;
 
-static void seedMonsterRngOnce() {
-    static bool seeded = false;
-    if (!seeded) {
-        srand((unsigned int)time(nullptr));
-        seeded = true;
-    }
-}
-
-static Vector2 gridToCenter(GridPos cell, float tileSize) {
+static inline Vector2 gridToCenter(GridPos cell, float tileSize) {
     return {(cell.col + 0.5f) * tileSize, (cell.row + 0.5f) * tileSize};
 }
 
-static GridPos worldToGrid(Vector2 pos, float tileSize) {
+static inline GridPos worldToGrid(Vector2 pos, float tileSize) {
     return {(int)floorf(pos.y / tileSize), (int)floorf(pos.x / tileSize)};
 }
 
-static float dist2D(float dx, float dy) {
-    return sqrtf(dx * dx + dy * dy);
+static inline float dist2D(float dx, float dy) {
+    return hypotf(dx, dy);
 }
 
 static Vector2 facingToVec(MonsterFacing facing) {
-    if (facing == MonsterFacing::UP) return {0.0f, -1.0f};
-    if (facing == MonsterFacing::RIGHT) return {1.0f, 0.0f};
-    if (facing == MonsterFacing::LEFT) return {-1.0f, 0.0f};
-    return {0.0f, 1.0f};
+    static const Vector2 dirs[4] = {{0, 1}, {0, -1}, {1, 0}, {-1, 0}};
+    int idx = static_cast<int>(facing);
+    return (idx >= 0 && idx < 4) ? dirs[idx] : dirs[0];
 }
 
 const char* Monster::stateName(MonsterState s) {
-    if (s == MonsterState::SEARCHING) return "SEARCHING";
-    if (s == MonsterState::ALERTED) return "ALERTED";
-    if (s == MonsterState::CHASE) return "CHASE";
-    if (s == MonsterState::LURE) return "LURE";
-    if (s == MonsterState::JUMPSCARE) return "JUMPSCARE";
-    return "UNKNOWN";
+    static const char* names[5] = {"SEARCHING", "ALERTED", "CHASE", "LURE", "JUMPSCARE"};
+    int idx = static_cast<int>(s);
+    return (idx >= 0 && idx < 5) ? names[idx] : "UNKNOWN";
 }
 
 void Monster::reset(const Maze& maze, float tileSize) {
@@ -175,7 +161,6 @@ bool Monster::canDetectPlayer(
 }
 
 GridPos Monster::pickSearchTile(const Maze& maze, const LevelConfig& cfg, GridPos playerCell, GridPos monsterCell) const {
-    seedMonsterRngOnce();
     vector<GridPos> ring;
     vector<GridPos> fallback;
 
@@ -197,8 +182,8 @@ GridPos Monster::pickSearchTile(const Maze& maze, const LevelConfig& cfg, GridPo
         }
     }
 
-    if (!ring.empty()) return ring[rand() % ring.size()];
-    if (!fallback.empty()) return fallback[rand() % fallback.size()];
+    if (!ring.empty()) return ring[GetRandomValue(0, (int)ring.size() - 1)];
+    if (!fallback.empty()) return fallback[GetRandomValue(0, (int)fallback.size() - 1)];
     return monsterCell;
 }
 

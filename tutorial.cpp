@@ -39,6 +39,9 @@ struct TutAssets {
     Texture2D jumpscareTex{};
     Texture2D bedroomTex{};
     Texture2D hollowFaceTex{};
+
+    void load();
+    void unload();
 };
 
 // Helper prototypes
@@ -60,29 +63,58 @@ void drawNavBtn(Font font, Rectangle rec, const char* txt, bool primary, Vector2
 
 void drawMoveCard(const TutAssets& a, Rectangle c, float s, float t);
 void drawChestCard(const TutAssets& a, Rectangle c, float s, float t);
-void drawTimerCard(const TutAssets& a, Rectangle c, float s, float t);
 void drawStalkerCard(const TutAssets& a, Rectangle c, float s, float t);
 void drawLureCard(const TutAssets& a, Rectangle c, float s, float t);
 void drawRhythmCard(const TutAssets& a, Rectangle c, float s, float t);
 void drawPenaltyCard(const TutAssets& a, Rectangle c, float s, float t);
 
+static inline float getTutScale(int w, int h) {
+    float sx = w / 1380.0f;
+    float sy = h / 820.0f;
+    float s = sx < sy ? sx : sy;
+    if (s < 0.72f) s = 0.72f;
+    return s > 2.0f ? 2.0f : s;
+}
+
+void TutAssets::load() {
+    serifFont = LoadCleanSerifFont(72);
+    sansFont = LoadCleanSansFont(40);
+    floorTex = loadTutTex("maze/assets/floor.png");
+    wallTex = loadTutTex("maze/assets/wall.png");
+    chestTex = loadTutTex("maze/assets/chest.png");
+    exitTex = loadTutTex("maze/assets/exit.png");
+    torchTex = loadTutTex("maze/assets/torch_sheet.png");
+    bonesTex = loadTutTex("maze/assets/bones.png");
+    playerWalkTex = loadTutTex("assets/player_sheet.png");
+    playerRunTex = loadTutTex("assets/player_run_sheet.png");
+    lureTex = loadTutTex("assets/lure.png");
+    monsterTex = loadTutTex("monster/assets/monster_sheet.png");
+    jumpscareTex = loadTutTex("monster/assets/jumpscare_1.png", TEXTURE_FILTER_POINT);
+    bedroomTex = loadTutTex("penalty/assets/dungeon_center.png", TEXTURE_FILTER_POINT);
+    hollowFaceTex = loadTutTex("penalty/assets/face_hollow.png");
+}
+
+void TutAssets::unload() {
+    freeTex(floorTex);
+    freeTex(wallTex);
+    freeTex(chestTex);
+    freeTex(exitTex);
+    freeTex(torchTex);
+    freeTex(bonesTex);
+    freeTex(playerWalkTex);
+    freeTex(playerRunTex);
+    freeTex(lureTex);
+    freeTex(monsterTex);
+    freeTex(jumpscareTex);
+    freeTex(bedroomTex);
+    freeTex(hollowFaceTex);
+    serifFont.unload();
+    sansFont.unload();
+}
+
 bool RunTutorialScreen(bool startGameMode) {
     TutAssets a;
-    a.serifFont = LoadCleanSerifFont(72);
-    a.sansFont = LoadCleanSansFont(40);
-    a.floorTex = loadTutTex("maze/assets/floor.png");
-    a.wallTex = loadTutTex("maze/assets/wall.png");
-    a.chestTex = loadTutTex("maze/assets/chest.png");
-    a.exitTex = loadTutTex("maze/assets/exit.png");
-    a.torchTex = loadTutTex("maze/assets/torch_sheet.png");
-    a.bonesTex = loadTutTex("maze/assets/bones.png");
-    a.playerWalkTex = loadTutTex("assets/player_sheet.png");
-    a.playerRunTex = loadTutTex("assets/player_run_sheet.png");
-    a.lureTex = loadTutTex("assets/lure.png");
-    a.monsterTex = loadTutTex("monster/assets/monster_sheet.png");
-    a.jumpscareTex = loadTutTex("monster/assets/jumpscare_1.png", TEXTURE_FILTER_POINT);
-    a.bedroomTex = loadTutTex("penalty/assets/dungeon_center.png", TEXTURE_FILTER_POINT);
-    a.hollowFaceTex = loadTutTex("penalty/assets/face_hollow.png");
+    a.load();
 
     int page = 0;
     bool done = false;
@@ -95,11 +127,7 @@ bool RunTutorialScreen(bool startGameMode) {
 
         int w = GetRenderWidth();
         int h = GetRenderHeight();
-        float sx = w / 1380.0f;
-        float sy = h / 820.0f;
-        float s = sx < sy ? sx : sy;
-        if (s < 0.72f) s = 0.72f;
-        if (s > 2.0f) s = 2.0f;
+        float s = getTutScale(w, h);
 
         Vector2 mouse = GetMouseRenderPos(w, h);
 
@@ -165,11 +193,10 @@ bool RunTutorialScreen(bool startGameMode) {
         }
 
         if (page == 0) {
-            float gap = 18.0f * s;
-            float cw = (contentW - gap * 2.0f) / 3.0f;
+            float gap = 20.0f * s;
+            float cw = (contentW - gap) * 0.5f;
             drawMoveCard(a, {marginX, bodyY, cw, bodyH}, s, t);
             drawChestCard(a, {marginX + cw + gap, bodyY, cw, bodyH}, s, t);
-            drawTimerCard(a, {marginX + (cw + gap) * 2.0f, bodyY, cw, bodyH}, s, t);
         } else if (page == 1) {
             float gap = 20.0f * s;
             float cw = (contentW - gap) * 0.5f;
@@ -189,21 +216,7 @@ bool RunTutorialScreen(bool startGameMode) {
         EndDrawing();
     }
 
-    freeTex(a.floorTex);
-    freeTex(a.wallTex);
-    freeTex(a.chestTex);
-    freeTex(a.exitTex);
-    freeTex(a.torchTex);
-    freeTex(a.bonesTex);
-    freeTex(a.playerWalkTex);
-    freeTex(a.playerRunTex);
-    freeTex(a.lureTex);
-    freeTex(a.monsterTex);
-    freeTex(a.jumpscareTex);
-    freeTex(a.bedroomTex);
-    freeTex(a.hollowFaceTex);
-    a.serifFont.unload();
-    a.sansFont.unload();
+    a.unload();
 
     return !WindowShouldClose();
 }
@@ -382,38 +395,6 @@ void drawChestCard(const TutAssets& a, Rectangle c, float s, float t) {
                      c.x + c.width * 0.5f, c.y + c.height - 42.0f * s, 15.0f * s, COL_SOFT);
 }
 
-void drawTimerCard(const TutAssets& a, Rectangle c, float s, float t) {
-    drawCard(a.serifFont.font, c, "BEST TIMES (SPEEDRUN)", 22.0f * s, s);
-
-    float clockY = c.y + 104.0f * s;
-    float clockR = 34.0f * s;
-    float clockCx = c.x + c.width * 0.25f;
-    Color goldCol = {235, 200, 120, 255};
-
-    DrawCircle((int)clockCx, (int)clockY, clockR, {18, 14, 20, 255});
-    DrawCircleLines((int)clockCx, (int)clockY, clockR, goldCol);
-    DrawLineEx({clockCx, clockY}, {clockCx, clockY - clockR * 0.58f}, 2.5f * s, WHITE);
-    float ang = -1.57f + t * 1.1f;
-    DrawLineEx({clockCx, clockY}, {clockCx + cosf(ang) * clockR * 0.7f, clockY + sinf(ang) * clockR * 0.7f}, 2.5f * s, goldCol);
-    int demoSec = ((int)floorf(t)) % 60;
-    drawCenteredText(a.sansFont.font, TextFormat("00:%02d", demoSec), clockCx, clockY + clockR + 10.0f * s, 17.0f * s, goldCol);
-
-    drawArrow({clockCx + clockR + 12.0f * s, clockY}, {c.x + c.width * 0.54f, clockY}, 3.0f * s, goldCol);
-
-    Rectangle bestBox = {c.x + c.width * 0.56f, clockY - 34.0f * s, c.width * 0.36f, 68.0f * s};
-    drawPixelBox(bestBox, {14, 12, 18, 255}, goldCol, 2.0f);
-    drawCenteredText(a.sansFont.font, "HIGH SCORE", bestBox.x + bestBox.width * 0.5f, bestBox.y + 12.0f * s, 13.0f * s, {215, 195, 155, 255});
-    drawCenteredText(a.sansFont.font, "00:42", bestBox.x + bestBox.width * 0.5f, bestBox.y + 34.0f * s, 20.0f * s, goldCol);
-
-    float utilY = c.y + 235.0f * s;
-    drawKey(a.sansFont.font, {c.x + 26.0f * s, utilY, 64.0f * s, 32.0f * s}, "ESC", 14.0f * s, false, s);
-    DrawTextEx(a.sansFont.font, "Pause / Exit Menu", {c.x + 102.0f * s, utilY + 7.0f * s}, 16.0f * s, 0.8f, COL_TEXT);
-    drawKey(a.sansFont.font, {c.x + 26.0f * s, utilY + 44.0f * s, 64.0f * s, 32.0f * s}, "M / L", 14.0f * s, false, s);
-    DrawTextEx(a.sansFont.font, "Mute Audio / Toggle Lantern", {c.x + 102.0f * s, utilY + 51.0f * s}, 16.0f * s, 0.8f, COL_TEXT);
-    drawCenteredText(a.sansFont.font, "No time limit - best times save in data/highscores.json",
-                     c.x + c.width * 0.5f, c.y + c.height - 42.0f * s, 14.0f * s, COL_SOFT);
-}
-
 void drawStalkerCard(const TutAssets& a, Rectangle c, float s, float t) {
     drawCard(a.serifFont.font, c, "THE STALKER: SIGHT & SOUND", 24.0f * s, s);
 
@@ -581,21 +562,7 @@ void drawPenaltyCard(const TutAssets& a, Rectangle c, float s, float t) {
 
 bool RunSectionTutorial(TutorialSection section) {
     TutAssets a;
-    a.serifFont = LoadCleanSerifFont(72);
-    a.sansFont = LoadCleanSansFont(40);
-    a.floorTex = loadTutTex("maze/assets/floor.png");
-    a.wallTex = loadTutTex("maze/assets/wall.png");
-    a.chestTex = loadTutTex("maze/assets/chest.png");
-    a.exitTex = loadTutTex("maze/assets/exit.png");
-    a.torchTex = loadTutTex("maze/assets/torch_sheet.png");
-    a.bonesTex = loadTutTex("maze/assets/bones.png");
-    a.playerWalkTex = loadTutTex("assets/player_sheet.png");
-    a.playerRunTex = loadTutTex("assets/player_run_sheet.png");
-    a.lureTex = loadTutTex("assets/lure.png");
-    a.monsterTex = loadTutTex("monster/assets/monster_sheet.png");
-    a.jumpscareTex = loadTutTex("monster/assets/jumpscare_1.png", TEXTURE_FILTER_POINT);
-    a.bedroomTex = loadTutTex("penalty/assets/dungeon_center.png", TEXTURE_FILTER_POINT);
-    a.hollowFaceTex = loadTutTex("penalty/assets/face_hollow.png");
+    a.load();
 
     int mazePage = 0; // Maze section has 2 pages: Movement/Chests/Clock & Stalker/Lures
     bool done = false;
@@ -615,11 +582,7 @@ bool RunSectionTutorial(TutorialSection section) {
 
         int w = GetRenderWidth();
         int h = GetRenderHeight();
-        float sx = w / 1380.0f;
-        float sy = h / 820.0f;
-        float s = sx < sy ? sx : sy;
-        if (s < 0.72f) s = 0.72f;
-        if (s > 2.0f) s = 2.0f;
+        float s = getTutScale(w, h);
 
         Vector2 mouse = GetMouseRenderPos(w, h);
 
@@ -668,11 +631,10 @@ bool RunSectionTutorial(TutorialSection section) {
 
         if (section == TutorialSection::MAZE) {
             if (mazePage == 0) {
-                float gap = 18.0f * s;
-                float cw = (contentW - gap * 2.0f) / 3.0f;
+                float gap = 20.0f * s;
+                float cw = (contentW - gap) * 0.5f;
                 drawMoveCard(a, {marginX, bodyY, cw, bodyH}, s, t);
                 drawChestCard(a, {marginX + cw + gap, bodyY, cw, bodyH}, s, t);
-                drawTimerCard(a, {marginX + (cw + gap) * 2.0f, bodyY, cw, bodyH}, s, t);
             } else {
                 float gap = 20.0f * s;
                 float cw = (contentW - gap) * 0.5f;
@@ -694,21 +656,7 @@ bool RunSectionTutorial(TutorialSection section) {
         EndDrawing();
     }
 
-    freeTex(a.floorTex);
-    freeTex(a.wallTex);
-    freeTex(a.chestTex);
-    freeTex(a.exitTex);
-    freeTex(a.torchTex);
-    freeTex(a.bonesTex);
-    freeTex(a.playerWalkTex);
-    freeTex(a.playerRunTex);
-    freeTex(a.lureTex);
-    freeTex(a.monsterTex);
-    freeTex(a.jumpscareTex);
-    freeTex(a.bedroomTex);
-    freeTex(a.hollowFaceTex);
-    a.serifFont.unload();
-    a.sansFont.unload();
+    a.unload();
 
     return !WindowShouldClose();
 }

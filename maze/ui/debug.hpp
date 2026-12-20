@@ -19,7 +19,6 @@ struct DebugLayout {
     Rectangle resetSpeedBtn{};
     Rectangle regenBtn{};
     Rectangle alertBtn{};
-    Rectangle timerBtn{};
     Rectangle testRhythmBtn{};
     Rectangle testPenaltyBtn{};
     Rectangle skipLevelBtn{};

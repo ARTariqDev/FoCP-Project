@@ -3,7 +3,6 @@
 #include "confessor/notes_save.hpp"
 #include "helpers.hpp"
 #include "json.hpp"
-#include "maze/highscores.hpp"
 #include "maze/levels.hpp"
 #include "maze/maze_section.hpp"
 #include "penalty/penalty.hpp"
@@ -57,7 +56,6 @@ int main() {
 
     int savedLevel = loadSavedLevel();
     NotesSaveData notesSave = LoadNotesSave();
-    HighScoreData highScores = LoadHighScores(); // persists even across New Game!
 
     // Per-run tutorial flags (reset on EVERY New Game, never saved to disk)
     bool showRhythmTutorial = false;
@@ -261,7 +259,6 @@ int main() {
                 if (ambience.stream.buffer != nullptr) PauseMusicStream(ambience);
                 MazeSessionExit exitReason = RunMazeSection(startLevel, callbacks);
                 savedLevel = loadSavedLevel();
-                highScores = LoadHighScores();
 
                 if (exitReason == MazeSessionExit::WINDOW_CLOSED || exitReason == MazeSessionExit::EXIT_GAME) {
                     quit = true;
@@ -340,21 +337,6 @@ int main() {
             Color col = COL_NOTICE;
             col.a = (unsigned char)(235 * fade);
             DrawCenteredTextEx(menuFont.font, notice.c_str(), w * 0.5f, ny, 15.0f * scale, col, 0.8f);
-        }
-
-        // Show persistent overall best time (sum of best times across levels)
-        int clearedCount = 0;
-        float sumBest = SumCompletedBestTimes(highScores, &clearedCount);
-        if (highScores.overallBestTime > 0.0f) {
-            int s = (int)floorf(highScores.overallBestTime);
-            DrawCenteredTextEx(menuFont.font,
-                         TextFormat("OVERALL BEST (10/10): %02d:%02d", s / 60, s % 60),
-                         w * 0.5f, h - 42.0f * scale, 15.0f * scale, {235, 200, 120, 235}, 1.0f);
-        } else if (clearedCount > 0) {
-            int s = (int)floorf(sumBest);
-            DrawCenteredTextEx(menuFont.font,
-                         TextFormat("BEST SUM (%d/10): %02d:%02d", clearedCount, s / 60, s % 60),
-                         w * 0.5f, h - 42.0f * scale, 14.0f * scale, {195, 180, 145, 205}, 1.0f);
         }
 
         drawFadeOverlay(w, h, menuFadeIn);

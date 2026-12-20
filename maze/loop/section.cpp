@@ -71,9 +71,6 @@ static void loadLevel(MazeGameState& state, MazeAudio& audio, int lvl) {
 
     state.keysCollected = 0;
     state.luresRemaining = state.levelCfg.lureCount;
-    state.timeElapsed = 0.0f;
-    state.newBestTime = false;
-    state.highScores = LoadHighScores();
     state.chestRetryCooldown = 0.0f;
     state.chestBumpBannerCooldown = 0.0f;
     state.monsterSpeedBoostTimer = 0.0f;
@@ -282,10 +279,6 @@ static void updateGameplay(MazeGameState& state, MazeAudio& audio, const MazeCal
 
     if (state.phase != GamePhase::PLAYING || state.paused) {
         return;
-    }
-
-    if (!state.timerPaused) {
-        state.timeElapsed += dt;
     }
 
     updateLure(state, audio, dt);

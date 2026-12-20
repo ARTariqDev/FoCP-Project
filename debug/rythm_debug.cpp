@@ -68,17 +68,14 @@ RhythmDebugActions DrawRhythmDebugPanel(RhythmDebugState& dbg, const RhythmDebug
         y += bh + bgap;
     }
 
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Skip Ritual (Win)", font, s, mouse, {110, 240, 175, 220})) actions.instantWin = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Instant Fail", font, s, mouse, {235, 95, 95, 220})) actions.instantFail = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, "Skip +10s", font, s, mouse, {235, 195, 110, 220})) actions.skipTenSec = true;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, dbg.autoHit ? "Auto-Hit: ON" : "Auto-Hit: OFF",
-                           font, s, mouse, dbg.autoHit ? Color{110, 245, 185, 245} : Color{135, 145, 140, 190})) dbg.autoHit = !dbg.autoHit;
-    y += bh + bgap;
-    if (DrawDebugActionBtn({x, y, bw, bh}, dbg.showRadii ? "Hit Radii: ON" : "Hit Radii: OFF",
-                           font, s, mouse, dbg.showRadii ? Color{140, 225, 250, 245} : Color{135, 145, 140, 190})) dbg.showRadii = !dbg.showRadii;
+    DebugBtnStack btns{x, y, bw, bh, bgap, font, s};
+    if (btns.button("Skip Ritual (Win)", {110, 240, 175, 220})) actions.instantWin = true;
+    if (btns.button("Instant Fail", {235, 95, 95, 220})) actions.instantFail = true;
+    if (btns.button("Skip +10s", {235, 195, 110, 220})) actions.skipTenSec = true;
+    if (btns.button(dbg.autoHit ? "Auto-Hit: ON" : "Auto-Hit: OFF",
+                    dbg.autoHit ? Color{110, 245, 185, 245} : Color{135, 145, 140, 190})) dbg.autoHit = !dbg.autoHit;
+    if (btns.button(dbg.showRadii ? "Hit Radii: ON" : "Hit Radii: OFF",
+                    dbg.showRadii ? Color{140, 225, 250, 245} : Color{135, 145, 140, 190})) dbg.showRadii = !dbg.showRadii;
 
     return actions;
 }

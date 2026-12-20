@@ -1,9 +1,8 @@
 #include "../maze.hpp"
+#include "raylib.h"
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
-#include <ctime>
 #include <queue>
 
 using namespace std;
@@ -20,32 +19,13 @@ static const int DIR_COL[4] = {0, 0, -1, 1};
 static const int CARVE_STEP_ROW[4] = {-2, 2, 0, 0};
 static const int CARVE_STEP_COL[4] = {0, 0, -2, 2};
 
-// =============================================================================
-// Random helpers
-// =============================================================================
-
-static void seedRngOnce() {
-    static bool seeded = false;
-    if (!seeded) {
-        srand((unsigned int)time(nullptr));
-        seeded = true;
-    }
+// Random helpers (delegated to Raylib's built-in RNG)
+static inline int randInt(int low, int high) { return GetRandomValue(low, high); }
+static inline float randFloat(float low, float high) {
+    return low + (GetRandomValue(0, 10000) / 10000.0f) * (high - low);
 }
-
-static int randInt(int low, int high) {
-    return low + rand() % (high - low + 1);
-}
-
-static float randFloat(float low, float high) {
-    float t = (float)rand() / (float)RAND_MAX;
-    return low + t * (high - low);
-}
-
 static void shufflePositions(vector<GridPos>& list) {
-    for (int i = (int)list.size() - 1; i > 0; i--) {
-        int j = randInt(0, i);
-        swap(list[i], list[j]);
-    }
+    for (int i = (int)list.size() - 1; i > 0; i--) swap(list[i], list[GetRandomValue(0, i)]);
 }
 
 // =============================================================================
@@ -89,7 +69,6 @@ bool Maze::isWalkable(int row, int col, bool exitUnlocked) const {
 // =============================================================================
 
 void Maze::generate(int chestCount) {
-    seedRngOnce();
 
     for (int row = 0; row < rows_; row++) {
         for (int col = 0; col < cols_; col++) {
@@ -157,7 +136,6 @@ void Maze::generate(int chestCount) {
 }
 
 void Maze::addDeadEndLoops() {
-    seedRngOnce();
 
     auto countAdjacentWalls = [&](int row, int col) {
         int walls = 0;
@@ -276,7 +254,6 @@ void Maze::placeCompulsoryChests(int chestCount, const vector<vector<int>>& dist
     totalChests_ = 0;
     if (chestCount <= 0) return;
 
-    seedRngOnce();
 
     int maxDist = 0;
     for (int row = 1; row < rows_ - 1; row++) {

@@ -68,12 +68,11 @@ GitHub Actions workflows in `.github/workflows/` automatically build shareable p
 
 # Main Menu, Save System, Tutorials & Pixel UI
 
-- **Main Menu (`RYTHM HELL`):** Launching `rythm_hell` opens a pitch-black title screen with `NEW GAME`, `LOAD GAME`, `TUTORIAL`, and `EXIT`, plus your overall best time across completed levels.
+- **Main Menu (`RYTHM HELL`):** Launching `rythm_hell` opens a pitch-black title screen with `NEW GAME`, `LOAD GAME`, `TUTORIAL`, and `EXIT`.
 - **Retro Pixel Style & Transitions:** All screens share a crisp Undertale/Omori-style bitmap pixel font (`assets/pixel_font.fnt` + `assets/pixel_font.png` loaded with nearest-neighbor scaling), sharp double-bordered pixel boxes, and smooth black fade-in/fade-out transitions between sequences.
-- **Automatic Saving (`data/level.json`, `data/notes.json`, `data/highscores.json`):**
+- **Automatic Saving (`data/level.json`, `data/notes.json`):**
   - `data/level.json` saves `last_completed_level` after each cleared level.
   - `data/notes.json` saves `collected_notes`, `confessed_levels`, and `penalty_revealed_levels` (reset when starting a `NEW GAME`).
-  - `data/highscores.json` saves your fastest completion time per level (`level_best_times`) and your `overall_best_time` (the sum of all 10 level best times once all 10 are cleared). **High scores always persist, even when starting a `NEW GAME`.**
 - **Opening Confrontation & Tutorials:** Every `NEW GAME` starts with The Confessor's opening confrontation (skippable with `TAB`/`ESC`), followed by just-in-time visual tutorials (`tutorial.cpp`) the first time you enter the Maze, Rhythm Ritual, and Night Watch Penalty in that run. A full 3-page `TUTORIAL` is also available anytime from the Main Menu or Pause Menu.
 - **Pause & Exit Menu:** Press `ESC` or `P` (or click the top-right pause button) during maze gameplay to freeze the game and resume, open the tutorial, restart the level, return to the Main Menu, or exit the game.
 - **Unified Debug Mode (`Ctrl + Q` / `F1`):** Every section (`Maze`, `Rhythm`, `Penalty`, `Confessor`) has a debug toggle on `Ctrl + Q` (and `F1` as a quick alias). Rhythm, Penalty, and Confessor debug panels live together in the `debug/` folder.
@@ -94,7 +93,7 @@ In the full game, keys are not free pickups. Reaching a chest pauses the maze an
 
 - **Walk & Sprint:** Move with the Arrow Keys and hold `Shift` to sprint. Running drains a stamina bar (which refills when walking or standing still; hitting 0 causes temporary exhaustion until stamina recovers to 25%).
 - **Spacebar Lures:** Press `Space` to drop a wind-up bell lure on your current tile. It rings for 5.0 seconds, drawing the Stalker to that tile and holding it there. Lure count scales from 3 (Levels 1-2) up to 7 (Levels 9-10).
-- **Stopwatch & Best Times:** There is no countdown timer or timeout death. The HUD tracks elapsed maze time (`MM:SS`) alongside your `BEST` time for the current level. Clearing a level updates `data/highscores.json` if you beat your previous record. Getting caught by the Stalker triggers a full-screen jumpscare and lets you retry the current level.
+- **No Time Limit:** Getting caught by the Stalker triggers a full-screen jumpscare and lets you retry the current level.
 
 ### Maze Generation
 
@@ -108,7 +107,7 @@ The Stalker spawns in the bottom-right corner (opposite the player's top-left sp
 
 Visually, the Stalker transforms across 5 chunky pixel-art stages (with matching pixelated jumpscares) as you descend through Levels 1-10: keeping the original skull demon for Levels 1-2, then gradually revealing the silhouette of Julian's wife Clara while staying visibly eerie and monstrous through the final stage.
 
-There is a Debug Menu accessible with `Ctrl + Q` (or `F1`) to view the full maze top-down, inspect the Stalker's BFS path, vision cone, hearing rings, and search radius, adjust player speed, simulate a chest alert, pause the stopwatch, test Rhythm/Penalty, or jump straight to any level (1-10).
+There is a Debug Menu accessible with `Ctrl + Q` (or `F1`) to view the full maze top-down, inspect the Stalker's BFS path, vision cone, hearing rings, and search radius, adjust player speed, simulate a chest alert, test Rhythm/Penalty, or jump straight to any level (1-10).
 
 The Stalker evaluates its 4 primary states every frame in strict priority order:
 
@@ -121,20 +120,20 @@ The Stalker evaluates its 4 primary states every frame in strict priority order:
 
 ### How the code is organized
 
-- **`main.cpp` (project root):** Sets up the shared Raylib window and audio device, draws the pitch-black Main Menu (with persistent overall best time), manages `data/level.json`, `data/notes.json`, and `data/highscores.json`, tracks per-New-Game tutorial flags, and connects the Confessor, Maze, Rhythm, Penalty, and Tutorial screens together using callbacks.
+- **`main.cpp` (project root):** Sets up the shared Raylib window and audio device, draws the pitch-black Main Menu, manages `data/level.json` and `data/notes.json`, tracks per-New-Game tutorial flags, and connects the Confessor, Maze, Rhythm, Penalty, and Tutorial screens together using callbacks.
 - **`tutorial.cpp` & `ui_fonts.hpp`:** Draws the 3-page visual tutorial (`RunTutorialScreen()`) and per-section New Game tutorials (`RunSectionTutorial()`), loads the shared pixel bitmap font (`assets/pixel_font.fnt`), and provides `drawPixelBox()` and `drawFadeOverlay()`.
 - **`maze/` (grouped into subfolders like `penalty/`):**
   - **`maze/app/main.cpp`:** Thin standalone launcher for `make run maze`.
   - **`maze/core/config.hpp` & `maze/core/internal.hpp`:** Central gameplay constants (speeds, stamina, lantern, volumes, decor chances) and shared structs/helpers.
   - **`maze/levels.hpp`:** `getLevelConfig(level)` calculates each level's odd grid dimensions (`15x21` to `33x39`), chest count (`(level + 1) / 2`), lure count, monster speeds, and shrinking BFS search radii for Levels 1 to 10.
-  - **`maze/highscores.hpp`:** Header-only helper to load, update, and save persistent per-level and overall best times in `data/highscores.json`.
+  - **`maze/levels.hpp`:** Loads level configs from `data/levels.json` (with formula fallbacks).
   - **`maze/maze.hpp` & `maze/world/maze.cpp`:** Holds the 2D `Cell` grid (`WALL`, `FLOOR`, `CHEST`, `EXIT`), runs Randomized Prim's generation, carves the 5%-10% post-generation loops (`addDeadEndLoops()`), computes BFS distances, and places the outer-perimeter exit and compulsory chests.
   - **`maze/world/decor.cpp`:** Procedurally places and draws torches, chains, cobwebs, blood stains, bones, puddles, and floor cracks.
   - **`maze/resources/assets.cpp`:** Loads and unloads maze sprites, all 5 Stalker transformation sheets/jumpscares, sounds, ambience, and the procedural lantern darkness mask, plus stereo-panned footsteps.
-  - **`maze/gameplay/physics.cpp`:** Handles tile-edge collision with corner sliding (`moveAndCollide()`), stamina/exhaustion, walk/run animation, chest note unlocking, Confessor exit triggers, and recording best times.
+  - **`maze/gameplay/physics.cpp`:** Handles tile-edge collision with corner sliding (`moveAndCollide()`), stamina/exhaustion, walk/run animation, chest note unlocking, and Confessor exit triggers.
   - **`maze/render/render.cpp`:** Draws maze tiles, active lures, player/stage-matched monster sprites, the lantern darkness overlay, jumpscares, and end-of-level screens (with `Time`, `Best`, and `NEW BEST!`).
-  - **`maze/ui/hud.cpp` & `maze/ui/debug.cpp`:** Draws the sharp pixel-boxed HUD (including count-up stopwatch and best time), status banners, Pause Menu, and `Ctrl+Q` Debug Mode sidebar/overlays.
-  - **`maze/loop/section.cpp`:** Runs `RunMazeSection()` for the main maze gameplay loop, level fade-ins, camera tracking, lures, and stopwatch.
+  - **`maze/ui/hud.cpp` & `maze/ui/debug.cpp`:** Draws the sharp pixel-boxed HUD, status banners, Pause Menu, and `Ctrl+Q` Debug Mode sidebar/overlays.
+  - **`maze/loop/section.cpp`:** Runs `RunMazeSection()` for the main maze gameplay loop, level fade-ins, camera tracking, and lures.
 - **`monster/monster.hpp` & `monster/monster.cpp`:** Implements `computeBfsPath()` for shortest-path grid navigation, `canDetectPlayer()` for the 130-degree vision cone plus close/sprint hearing checks, and `update()` for the priority state machine and directional walk animation.
 
 ## CONFESSOR MODULE (`confessor/`)

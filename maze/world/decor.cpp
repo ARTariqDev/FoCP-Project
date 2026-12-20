@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
-#include <ctime>
 
 using namespace std;
 
@@ -17,12 +15,7 @@ const Color CHAIN_TINT = {195, 190, 200, 215};
 const Color TORCH_GLOW_COLOR = {255, 145, 48, 58};
 
 static float rand01() {
-    static bool seeded = false;
-    if (!seeded) {
-        srand((unsigned int)time(nullptr));
-        seeded = true;
-    }
-    return (float)rand() / (float)RAND_MAX;
+    return GetRandomValue(0, 10000) / 10000.0f;
 }
 
 static bool inView(int row, int col, const ViewBounds& view, int pad = 0) {
@@ -50,8 +43,7 @@ static void placeWallProps(const Maze& maze, MazeDecor& decor) {
     }
 
     for (int i = (int)northWalls.size() - 1; i > 0; i--) {
-        int j = rand() % (i + 1);
-        swap(northWalls[i], northWalls[j]);
+        swap(northWalls[i], northWalls[GetRandomValue(0, i)]);
     }
 
     for (GridPos wall : northWalls) {

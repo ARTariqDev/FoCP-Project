@@ -306,9 +306,6 @@ static void handleExitTile(MazeGameState& state, MazeAudio& audio,
         ResumeMusicStream(audio.ambience);
     }
 
-    // Save fastest completion time for this level (persists across New Game!)
-    state.newBestTime = RecordLevelTime(state.highScores, state.currentLevel, state.timeElapsed);
-
     if (callbacks.onLevelCompleted) {
         callbacks.onLevelCompleted(state.currentLevel);
     }

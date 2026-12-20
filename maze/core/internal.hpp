@@ -1,6 +1,5 @@
 #pragma once
 
-#include "../highscores.hpp"
 #include "../levels.hpp"
 #include "../maze.hpp"
 #include "config.hpp"
@@ -96,7 +95,6 @@ struct MazeAudio {
     Sound heartbeat{};
     Sound jumpscare{};
     Sound levelClear{};
-    Sound timerTick{};
     Music ambience{};
     bool muted = false;
 };
@@ -151,14 +149,6 @@ struct ViewBounds {
     int endCol = 0;
 };
 
-struct ButtonColors {
-    Color normalBg{};
-    Color hoverBg{};
-    Color pressBg{};
-    Color border{};
-    Color text = WHITE;
-};
-
 struct MazeGameState {
     int currentLevel = 1;
     LevelConfig levelCfg = getLevelConfig(1);
@@ -173,9 +163,6 @@ struct MazeGameState {
     int keysCollected = 0;
     GridPos pendingChest{};
     int luresRemaining = 3;
-    float timeElapsed = 0.0f;
-    HighScoreData highScores{};
-    bool newBestTime = false;
     int stepCounter = 0;
     int monsterStepCounter = 0;
 
@@ -196,7 +183,6 @@ struct MazeGameState {
     bool lanternEnabled = true;
     float levelFadeTimer = 0.0f;
     bool debugMode = false;
-    bool timerPaused = false;
     bool draggingSpeedSlider = false;
     bool snapCamera = true;
     float userZoom = 1.0f;
@@ -286,22 +272,4 @@ inline void setSoundPanCompat(Sound sfx, float panLeftToRight) {
 #else
     SetSoundPan(sfx, 0.5f - pan * 0.5f);
 #endif
-}
-
-inline bool drawButton(Rectangle rec, const char* label, int fontSize, float uiScale,
-                       Vector2 mousePos, const ButtonColors& colors, const CleanFont& uiFont) {
-    bool hover = CheckCollisionPointRec(mousePos, rec);
-    bool pressed = hover && IsMouseButtonDown(MOUSE_BUTTON_LEFT);
-    Color bg = pressed ? colors.pressBg : (hover ? colors.hoverBg : colors.normalBg);
-    float thick = uiScale > 1.0f ? uiScale : 1.0f;
-
-    DrawRectangleRounded(rec, 0.2f, 6, bg);
-    drawRoundedLinesCompat(rec, 0.2f, 6, thick, colors.border);
-
-    Vector2 textSize = MeasureTextEx(uiFont.font, label, (float)fontSize, 1.0f);
-    float textX = rec.x + (rec.width - textSize.x) * 0.5f;
-    float textY = rec.y + (rec.height - textSize.y) * 0.5f;
-    DrawTextEx(uiFont.font, label, {textX, textY}, (float)fontSize, 1.0f, colors.text);
-
-    return hover && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
 }

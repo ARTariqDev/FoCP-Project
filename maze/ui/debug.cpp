@@ -59,12 +59,8 @@ DebugLayout buildDebugLayout(int viewW, int viewH, float uiScale) {
         layout.innerX, layout.regenBtn.y + layout.regenBtn.height + btnGap,
         layout.innerW, 32.0f * uiScale
     };
-    layout.timerBtn = {
-        layout.innerX, layout.alertBtn.y + layout.alertBtn.height + btnGap,
-        layout.innerW, 30.0f * uiScale
-    };
 
-    float testY = layout.timerBtn.y + layout.timerBtn.height + btnGap;
+    float testY = layout.alertBtn.y + layout.alertBtn.height + btnGap;
     layout.testRhythmBtn = {layout.innerX, testY, halfW, 28.0f * uiScale};
     layout.testPenaltyBtn = {layout.innerX + halfW + btnGap, testY, halfW, 28.0f * uiScale};
     layout.skipLevelBtn = {
@@ -227,13 +223,8 @@ static void drawDebugLiveStats(const MazeGameState& state, const DebugLayout& la
     else if (state.monster.getState() == MonsterState::CHASE) stateCol = {255, 85, 90, 255};
     else if (state.monster.getState() == MonsterState::ALERTED) stateCol = {255, 185, 75, 255};
 
-    int totalSec = (int)floorf(state.timeElapsed);
-    if (totalSec < 0) totalSec = 0;
-
     int x = (int)layout.innerX;
-    drawDebugText(uiFont, TextFormat("FPS: %d  |  Elapsed: %02d:%02d%s",
-                                     GetFPS(), totalSec / 60, totalSec % 60,
-                                     state.timerPaused ? " [P]" : ""),
+    drawDebugText(uiFont, TextFormat("FPS: %d", GetFPS()),
                   (float)x, startY, (float)smallFont, {190, 210, 195, 255});
 
     const char* boostTag = (state.monsterSpeedBoostTimer > 0.0f)
@@ -348,12 +339,7 @@ void drawDebugSidebar(MazeGameState& state, MazeAudio& audio, const MazeCallback
         state.showBanner(TextFormat("DEBUG: Monster ALERTED to (%d, %d)!", target.row, target.col),
                          {255, 185, 75, 255}, 3.0f);
     }
-    if (DrawDebugActionBtn(layout.timerBtn, state.timerPaused ? "Resume Timer" : "Pause Timer",
-                           uiFont.font, uiScale, mousePos, {110, 165, 195, 230})) {
-        state.timerPaused = !state.timerPaused;
-    }
-
-    float lastBottom = layout.timerBtn.y + layout.timerBtn.height;
+    float lastBottom = layout.alertBtn.y + layout.alertBtn.height;
     if (callbacks.onChestChallenge || callbacks.onPenaltyChallenge) {
         if (callbacks.onChestChallenge &&
             DrawDebugActionBtn(layout.testRhythmBtn, "Test Rhythm", uiFont.font, uiScale, mousePos, {200, 110, 165, 230})) {
